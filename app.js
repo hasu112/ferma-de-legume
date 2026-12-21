@@ -762,5 +762,16 @@ addEventListener('appinstalled', () => toast('Aplicația a fost instalată'));
   }
   render();
   document.dispatchEvent(new Event('ferma-gata'));
-  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    // Actualizare automată: verifică versiunea nouă la fiecare revenire în aplicație și reîncarcă o singură dată.
+    const aveaVersiune = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => {
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
+    }).catch(() => {});
+    let reincarcat = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!aveaVersiune || reincarcat || $('#dlg').open) return;
+      reincarcat = true; location.reload();
+    });
+  }
 })();
