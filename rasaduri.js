@@ -13,6 +13,7 @@ const ora = ts => new Date(ts).toLocaleString('ro-RO', { day: 'numeric', month: 
 
 // ---------- Ecran ----------
 ECRANE.rasaduri = function () {
+  setTimeout(() => incarcaPoze($('#view')), 0);
   const list = S.rasaduri.filter(r => R_UI.arata === 'toate' || (R_UI.arata === 'active') === (r.stare === 'în creștere' || !r.stare))
     .sort((a, b) => (b.dataSemanat || '').localeCompare(a.dataSemanat || ''));
   return `<h2>Răsaduri</h2>
@@ -26,7 +27,7 @@ function rowRasad(r) {
   const g = germ(r), zile = r.dataSemanat ? diffDays(azi(), r.dataSemanat) : null, ud = ultimul(r, 'Udare');
   const poza = (r.poze || []).slice(-1)[0];
   return `<div class="row click" data-ra-det="${r.id}">
-    ${poza ? `<img src="${poza.src}" alt="" style="width:52px;height:52px;object-fit:cover;border-radius:10px">` : '<div style="width:52px;height:52px;border-radius:10px;background:var(--verde-l);display:flex;align-items:center;justify-content:center;font-size:24px">🌱</div>'}
+    ${poza ? imgPoza(poza.id, 'width:52px;height:52px;object-fit:cover;border-radius:10px;flex:none') : '<div style="width:52px;height:52px;border-radius:10px;background:var(--verde-l);display:flex;align-items:center;justify-content:center;font-size:24px">🌱</div>'}
     <div class="main"><div class="t">${esc(r.produs)}${r.soi ? ' <span style="font-weight:400">' + esc(r.soi) + '</span>' : ''}</div>
       <div class="s">Semănat ${dataRo(r.dataSemanat)}${zile !== null ? ' (' + zile + ' zile)' : ''} · ${num(nr(r.nrSemanate), 0)} semințe${r.nrRasarite !== '' && r.nrRasarite != null ? ' · ' + num(nr(r.nrRasarite), 0) + ' răsărite' : ''}</div>
       <div class="s">${g !== null ? `<span class="chip ${g < 70 ? 'r' : g < 85 ? 'g' : ''}">germinație ${num(g, 0)}%</span>` : ''}${ud ? 'udat ' + (ud === azi() ? 'azi' : dataRo(ud)) : 'neudat'}${r.stare && r.stare !== 'în creștere' ? ' · ' + esc(r.stare) : ''}</div></div>
@@ -164,6 +165,7 @@ async function editRasad(r = {}) {
   const legata = S.tranzactii.find(t => t.rasadId && t.rasadId === r.id);
   if (res._sterge) {
     await remove('rasaduri', r.id); if (legata) await remove('tranzactii', legata.id);
+    await stergePozeCloud((r.poze || []).map(p => p.id));
     toast('Șters'); return render();
   }
   if (nr(res.nrRasarite) > nr(res.nrSemanate)) { alert('Răsărite nu pot fi mai multe decât semănate.'); return editRasad({ ...r, ...res }); }
@@ -202,12 +204,103 @@ async function udaAzi(rid) {
   toast('💧 Udare notată'); render();
 }
 
-/** Micșorează poza (max 1280 px, JPEG) ca să nu umple memoria browserului. */
+// ---------- Poze pe etape (de la sămânță la fruct) ----------
+// În lot se păstrează doar descrierea pozei (id, dată, etapă, notă). Imaginea stă în baza locală „poze”
+// și se urcă în Supabase Storage (bucket „poze”, folderul utilizatorului), de unde o iau celelalte dispozitive.
+const ETAPE = ['Sămânță', 'Răsărire', 'Răsad', 'Plantat', 'Înflorire', 'Fruct', 'Recoltă'];
+const ETAPE_ICON = { 'Sămânță': '🫘', 'Răsărire': '🌱', 'Răsad': '🪴', 'Plantat': '🌿', 'Înflorire': '🌼', 'Fruct': '🍅', 'Recoltă': '🧺' };
+const POZE = { cache: new Map(), eroare: '' };
+const caleCloud = id => `${SY.user.id}/${id}.jpg`;
+const cloudPoze = () => typeof SY !== 'undefined' && SY.sb && SY.user && navigator.onLine;
+
+/** Micșorează poza (max 1280 px, JPEG) ca să nu umple memoria și internetul. */
 async function comprimaPoza(file) {
   const img = await createImageBitmap(file), k = Math.min(1, 1280 / Math.max(img.width, img.height));
   const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
   c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
   return c.toDataURL('image/jpeg', 0.75);
+}
+const dataUrlInBlob = async u => (await fetch(u)).blob();
+const blobInDataUrl = b => new Promise((res, rej) => { const f = new FileReader(); f.onload = () => res(f.result); f.onerror = rej; f.readAsDataURL(b); });
+
+/** Imaginea unei poze: din memorie, din baza locală sau descărcată din cloud. */
+async function srcPoza(id) {
+  if (POZE.cache.has(id)) return POZE.cache.get(id);
+  const loc = await DB.tx('poze', 'readonly', s => s.get(id));
+  if (loc?.src) { POZE.cache.set(id, loc.src); return loc.src; }
+  if (!cloudPoze()) return '';
+  const { data, error } = await SY.sb.storage.from('poze').download(caleCloud(id));
+  if (error || !data) return '';
+  const src = await blobInDataUrl(data);
+  await DB.put('poze', { id, src, sus: true }); POZE.cache.set(id, src);
+  return src;
+}
+/** Completează imaginile din pagină (elementele cu data-poza). */
+function incarcaPoze(root) {
+  root.querySelectorAll('img[data-poza]:not([src])').forEach(async img => {
+    const src = await srcPoza(img.dataset.poza);
+    if (src) img.src = src; else img.alt = '📷 nu e încă pe acest dispozitiv';
+  });
+}
+const imgPoza = (id, stil, extra = '') => `<img data-poza="${id}" alt="" ${extra} style="${stil};background:var(--verde-l)">`;
+
+/** Pozele vechi (păstrate în lot) se mută în baza locală, ca să nu încetinească sincronizarea. */
+async function migreazaPoze() {
+  for (const r of S.rasaduri) {
+    if (!(r.poze || []).some(p => p.src)) continue;
+    for (const p of r.poze) if (p.src) { await DB.put('poze', { id: p.id, src: p.src, sus: false }); POZE.cache.set(p.id, p.src); }
+    await save('rasaduri', { ...r, poze: r.poze.map(({ src, ...p }) => ({ etapa: 'Răsad', ...p })) });
+  }
+}
+/** Urcă în cloud pozele noi. O apelează sincronizarea (sync.js). */
+async function pozeSync() {
+  await migreazaPoze();
+  if (!cloudPoze()) return;
+  const deUrcat = (await DB.all('poze')).filter(p => !p.sus);
+  POZE.eroare = '';
+  for (const p of deUrcat) {
+    const { error } = await SY.sb.storage.from('poze').upload(caleCloud(p.id), await dataUrlInBlob(p.src), { upsert: true, contentType: 'image/jpeg' });
+    if (error) { POZE.eroare = /bucket/i.test(error.message) ? 'Spațiul pentru poze nu e creat în Supabase (rulează SQL-ul pentru poze).' : error.message; return; }
+    await DB.put('poze', { ...p, sus: true });
+  }
+}
+async function stergePozeCloud(ids) {
+  for (const id of ids) { await DB.del('poze', id); POZE.cache.delete(id); }
+  if (cloudPoze() && ids.length) await SY.sb.storage.from('poze').remove(ids.map(caleCloud)).catch(() => {});
+}
+const etapaImplicita = r => (r.poze || []).slice(-1)[0]?.etapa || (r.stare === 'plantat' ? 'Plantat' : r.dataRasarire ? 'Răsad' : 'Sămânță');
+
+/** Galeria pe etape. Poze = [{...poza, lot}] */
+function galerieEtape(poze, cuLot) {
+  if (!poze.length) return '<div class="empty">Nicio poză încă. Alege etapa și apasă „Adaugă poze”.</div>';
+  return ETAPE.concat(['Altele']).map(et => {
+    const l = poze.filter(p => (ETAPE.includes(p.etapa) ? p.etapa : 'Altele') === et).sort((a, b) => (a.data || '').localeCompare(b.data || ''));
+    if (!l.length) return '';
+    return `<div style="margin:10px 0 4px;font-weight:600">${ETAPE_ICON[et] || '📷'} ${et} <span style="color:var(--gri);font-weight:400">(${l.length})</span></div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(90px,1fr));gap:6px">
+      ${l.map(p => `<figure style="margin:0">${imgPoza(p.id, 'width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;cursor:pointer;display:block', `data-ra-zoom="${p.id}" data-lot="${p.lot.id}"`)}
+        <figcaption style="font-size:11px;color:var(--gri)">${dataRo(p.data)}${p.lot.dataSemanat && p.data ? ' · ziua ' + diffDays(p.data, p.lot.dataSemanat) : ''}${cuLot ? '<br>lot ' + dataRo(p.lot.dataSemanat) : ''}${p.nota ? '<br>' + esc(p.nota) : ''}</figcaption></figure>`).join('')}
+    </div>`;
+  }).join('');
+}
+const loturiSoi = r => S.rasaduri.filter(x => fara(x.produs || '') === fara(r.produs || '') && fara(x.soi || '') === fara(r.soi || ''));
+
+/** Toate pozele unui soi, din toate loturile, pe etape. */
+function evolutieSoi(id) {
+  const r = rasad(id); if (!r) return;
+  const loturi = loturiSoi(r), poze = loturi.flatMap(l => (l.poze || []).map(p => ({ ...p, lot: l })));
+  const form = $('#dlgForm');
+  form.innerHTML = `<h2>${esc(r.produs)} ${esc(r.soi || '')}: evoluția soiului</h2>
+    <div class="s" style="color:var(--gri)">${loturi.length} loturi · ${poze.length} poze, de la sămânță la fruct</div>
+    ${galerieEtape(poze, true)}
+    <div class="dlg-actions"><button type="button" data-a="inapoi">Înapoi la lot</button></div>`;
+  form.onchange = null;
+  form.onclick = e => {
+    const t = e.target;
+    if (t.dataset.a === 'inapoi') detaliuRasad(id);
+    else if (t.dataset.raZoom) arataPoza(t.dataset.lot, t.dataset.raZoom, () => evolutieSoi(id));
+  };
+  incarcaPoze(form);
 }
 
 function detaliuRasad(id) {
@@ -222,11 +315,14 @@ function detaliuRasad(id) {
       <div class="kpi" style="background:var(--fond)"><div class="l">Răsărite</div><div class="v" style="font-size:18px">${r.nrRasarite !== '' && r.nrRasarite != null ? num(nr(r.nrRasarite), 0) : '–'} / ${num(nr(r.nrSemanate), 0)}</div><div class="l">${g !== null ? 'germinație ' + num(g, 0) + '%' : 'necompletat'}${zileRas !== null ? ' · în ' + zileRas + ' zile' : ''}</div></div>
     </div>
     ${r.note ? `<p>${esc(r.note)}</p>` : ''}
-    <h3>Poze (${(r.poze || []).length})</h3>
-    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(90px,1fr));gap:6px">
-      ${(r.poze || []).map(p => `<figure style="margin:0;position:relative"><img src="${p.src}" alt="" data-ra-zoom="${p.id}" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;cursor:pointer"><figcaption style="font-size:11px;color:var(--gri)">${dataRo(p.data)}</figcaption></figure>`).join('')}
-      <label style="margin:0;display:flex;align-items:center;justify-content:center;aspect-ratio:1;border:2px dashed var(--linie);border-radius:8px;cursor:pointer;font-size:13px;text-align:center">📷<br>Adaugă<input type="file" accept="image/*" capture="environment" multiple data-ra-poza="${r.id}" class="hidden"></label>
+    <h3>Poze pe etape (${(r.poze || []).length})</h3>
+    <div class="actions" style="align-items:center">
+      <select id="raEtapa" style="width:auto">${ETAPE.map(e => `<option ${e === etapaImplicita(r) ? 'selected' : ''}>${e}</option>`).join('')}</select>
+      <label class="btn-like" style="margin:0;display:inline-flex;align-items:center;gap:4px;padding:8px 12px;border:2px dashed var(--linie);border-radius:8px;cursor:pointer;font-size:14px">📷 Adaugă poze<input type="file" accept="image/*" multiple data-ra-poza="${r.id}" class="hidden"></label>
+      ${loturiSoi(r).length > 1 ? `<button type="button" class="mini sec" data-a="soi">Evoluția soiului (${loturiSoi(r).length} loturi)</button>` : ''}
     </div>
+    ${POZE.eroare ? `<div class="s" style="color:#b33">⚠️ ${esc(POZE.eroare)}</div>` : ''}
+    ${galerieEtape((r.poze || []).map(p => ({ ...p, lot: r })), false)}
     <h3>Jurnal: udări, tratamente, observații</h3>
     <div class="actions"><button type="button" class="mini sec" data-ra-jur="Udare">💧 Udare</button><button type="button" class="mini sec" data-ra-jur="Tratament">🧪 Tratament</button>
       <button type="button" class="mini sec" data-ra-jur="Fertilizare">Fertilizare</button><button type="button" class="mini sec" data-ra-jur="Observație">📝 Observație</button></div>
@@ -240,27 +336,47 @@ function detaliuRasad(id) {
     else if (a === 'edit') { dlg.close(); editRasad(r); }
     else if (t.dataset.raJur) { dlg.close(); editJurnal(id, { tip: t.dataset.raJur }); }
     else if (t.closest('[data-ra-jedit]')) { dlg.close(); editJurnal(id, r.jurnal.find(j => j.id === t.closest('[data-ra-jedit]').dataset.raJedit)); }
+    else if (a === 'soi') evolutieSoi(id);
     else if (t.dataset.raZoom) arataPoza(id, t.dataset.raZoom);
   };
   form.onchange = async e => {
     if (!e.target.dataset.raPoza) return;
     const noi = [];
-    for (const f of e.target.files) { try { noi.push({ id: uid(), data: azi(), src: await comprimaPoza(f) }); } catch { alert('Nu pot citi poza ' + f.name); } }
+    const etapa = $('#raEtapa').value;
+    for (const f of e.target.files) {
+      try {
+        const src = await comprimaPoza(f), pid = uid();
+        await DB.put('poze', { id: pid, src, sus: false }); POZE.cache.set(pid, src);
+        // data pozei = ziua în care a fost făcută (dacă telefonul o știe), altfel azi
+        const zi = f.lastModified ? isoDate(new Date(f.lastModified)) : azi();
+        noi.push({ id: pid, data: zi > azi() ? azi() : zi, etapa });
+      } catch { alert('Nu pot citi poza ' + f.name); }
+    }
     if (noi.length) { await save('rasaduri', { ...rasad(id), poze: [...(rasad(id).poze || []), ...noi] }); toast('Poză adăugată'); render(); detaliuRasad(id); }
   };
   if (!dlg.open) dlg.showModal();
+  incarcaPoze(form);
 }
-function arataPoza(rid, pid) {
-  const r = rasad(rid), p = (r.poze || []).find(x => x.id === pid); if (!p) return;
+function arataPoza(rid, pid, inapoi = () => detaliuRasad(rid)) {
+  const r = rasad(rid), p = (r?.poze || []).find(x => x.id === pid); if (!p) return;
   const form = $('#dlgForm');
-  form.innerHTML = `<img src="${p.src}" alt="" style="width:100%;border-radius:10px"><div class="s" style="color:var(--gri)">${dataRo(p.data)}</div>
-    <div class="dlg-actions"><button type="button" class="danger left" data-a="delpoza">Șterge poza</button><button type="button" data-a="inapoi">Înapoi</button></div>`;
+  form.innerHTML = `${imgPoza(p.id, 'width:100%;border-radius:10px;min-height:120px')}
+    <div class="s" style="color:var(--gri)">${esc(r.produs)} ${esc(r.soi || '')} · ${dataRo(p.data)}${r.dataSemanat ? ' · ziua ' + diffDays(p.data, r.dataSemanat) + ' de la semănat' : ''}</div>
+    <div class="two"><div class="fld"><label for="pzEtapa">Etapa</label><select id="pzEtapa">${ETAPE.map(e => `<option ${e === p.etapa ? 'selected' : ''}>${e}</option>`).join('')}</select></div>
+      <div class="fld"><label for="pzData">Data</label><input type="date" id="pzData" value="${p.data || ''}"></div></div>
+    <div class="fld"><label for="pzNota">Notă</label><input id="pzNota" value="${esc(p.nota || '')}" placeholder="ex. primele flori, fruct de 300 g"></div>
+    <div class="dlg-actions"><button type="button" class="danger left" data-a="delpoza">Șterge poza</button><button type="button" class="sec" data-a="inapoi">Înapoi</button><button type="button" data-a="salv">Salvează</button></div>`;
   form.onchange = null;
   form.onclick = async e => {
-    const a = e.target.dataset.a;
-    if (a === 'inapoi') detaliuRasad(rid);
-    if (a === 'delpoza' && confirm('Ștergi poza?')) { await save('rasaduri', { ...r, poze: r.poze.filter(x => x.id !== pid) }); render(); detaliuRasad(rid); }
+    const a = e.target.dataset.a, rr = rasad(rid);
+    if (a === 'inapoi') inapoi();
+    if (a === 'salv') {
+      await save('rasaduri', { ...rr, poze: rr.poze.map(x => x.id === pid ? { ...x, etapa: $('#pzEtapa').value, data: $('#pzData').value || x.data, nota: $('#pzNota').value.trim() } : x) });
+      toast('Salvat'); render(); inapoi();
+    }
+    if (a === 'delpoza' && confirm('Ștergi poza?')) { await save('rasaduri', { ...rr, poze: rr.poze.filter(x => x.id !== pid) }); await stergePozeCloud([pid]); render(); inapoi(); }
   };
+  incarcaPoze(form);
 }
 
 async function citireManuala() {
@@ -309,5 +425,7 @@ if ('serial' in navigator) {
   navigator.serial.getPorts().then(p => { if (p[0]) setTimeout(() => conecteazaArduino(p[0]), 800); }).catch(() => {});
   navigator.serial.addEventListener('connect', e => { if (!R_UI.port) conecteazaArduino(e.target); });
 }
+// Pozele vechi se mută din lot în baza locală de poze
+document.addEventListener('ferma-gata', () => migreazaPoze().catch(e => console.warn(e)));
 // Reîmprospătează ecranul la fiecare minut (alerta „nu a mai trimis date”)
 setInterval(() => { if (tab === 'rasaduri' && !$('#dlg').open) render(); }, 60000);

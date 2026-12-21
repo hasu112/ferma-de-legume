@@ -22,6 +22,8 @@ async function sincronizeaza() {
   SY.ruleaza = true; SY.eroare = ''; stareSync();
   try {
     await trimite();
+    // pozele (Supabase Storage) merg separat: o problemă la ele nu oprește restul
+    try { await pozeSync(); } catch (e) { console.warn('Poze:', e); }
     const schimbat = (await primeste()) + (await primesteCitiri());
     await setare('ultimaSync', new Date().toISOString());
     if (schimbat && !$('#dlg').open) render();

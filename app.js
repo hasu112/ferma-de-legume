@@ -20,10 +20,10 @@ const DB = {
   db: null,
   open() {
     return new Promise((res, rej) => {
-      const r = indexedDB.open('ferma-de-legume', 3);
+      const r = indexedDB.open('ferma-de-legume', 4);
       r.onupgradeneeded = () => {
         const d = r.result;
-        for (const s of [...STORES, 'coada']) if (!d.objectStoreNames.contains(s)) d.createObjectStore(s, { keyPath: 'id' });
+        for (const s of [...STORES, 'coada', 'poze']) if (!d.objectStoreNames.contains(s)) d.createObjectStore(s, { keyPath: 'id' });
       };
       r.onsuccess = () => { DB.db = r.result; res(); };
       r.onerror = () => rej(r.error);

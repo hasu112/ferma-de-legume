@@ -90,3 +90,12 @@ grant select on public.v_tranzactii to authenticated;
 
 -- 5. Anunță API-ul că au apărut tabele noi (altfel poate apărea „Could not find the table … in the schema cache”).
 notify pgrst, 'reload schema';
+
+-- 5. Pozele de la răsaduri (Supabase Storage). Fiecare utilizator are folderul lui în bucket-ul „poze”.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('poze', 'poze', false, 5242880, array['image/jpeg'])
+on conflict (id) do nothing;
+drop policy if exists "pozele mele" on storage.objects;
+create policy "pozele mele" on storage.objects for all to authenticated
+  using (bucket_id = 'poze' and (storage.foldername(name))[1] = (select auth.uid())::text)
+  with check (bucket_id = 'poze' and (storage.foldername(name))[1] = (select auth.uid())::text);
