@@ -4,9 +4,18 @@
 
 const anCultura = c => String(c.an || (c.dataPlantare || '').slice(0, 4) || azi().slice(0, 4));
 const loturiCultura = id => S.rasaduri.filter(r => r.culturaId === id);
+// Anii agricoli: cei deschiși cu „Deschide anul agricol” și cei care au deja date.
 function aniCulturi() {
-  const acum = +azi().slice(0, 4);
-  return [...new Set([String(acum + 1), String(acum), ...S.culturi.map(anCultura), ...S.tranzactii.map(t => (t.data || '').slice(0, 4))])].filter(Boolean).sort().reverse();
+  const ani = new Set([...S.ani.map(a => a.id), ...S.culturi.map(anCultura), ...S.tranzactii.map(t => anAgr(t)),
+    ...S.seminte.map(x => anAgr(x, 'seminte')), ...S.rasaduri.map(x => anAgr(x, 'rasaduri')), ...S.lucrari.map(x => anAgr(x, 'lucrari'))].filter(a => /^\d{4}$/.test(a)));
+  if (!ani.size) ani.add(azi().slice(0, 4));
+  return [...ani].sort().reverse();
+}
+async function deschideAnNou() {
+  const an = String(+aniCulturi()[0] + 1);
+  if (!confirm(`Deschizi anul agricol ${an}? Apoi poți înființa culturile și trece cheltuielile pentru ${an}.`)) return;
+  await save('ani', { id: an, inchis: false, deschisLa: new Date().toISOString() });
+  await setare('culturiAn', an); toast(`Anul agricol ${an} e deschis`); render();
 }
 const anCulturiAles = () => cfg('culturiAn', azi().slice(0, 4));
 
@@ -36,7 +45,7 @@ function statsCultura(c) {
 }
 
 ECRANE.sezon = function () {
-  const ani = aniCulturi(); let an = anCulturiAles(); if (!ani.includes(an)) an = ani[1] || ani[0];
+  const ani = aniCulturi(); let an = anCulturiAles(); if (!ani.includes(an)) an = ani.includes(azi().slice(0, 4)) ? azi().slice(0, 4) : ani[0];
   const cs = S.culturi.filter(c => anCultura(c) === an).sort((a, b) => (a.nume || '').localeCompare(b.nume || ''));
   const st = cs.map(c => [c, statsCultura(c)]);
   const V = st.reduce((s, [, x]) => s + x.v, 0), C = st.reduce((s, [, x]) => s + x.ch, 0);
@@ -46,7 +55,7 @@ ECRANE.sezon = function () {
   <div class="filters"><select id="fAnCult">${opts(ani, an)}</select></div>
   ${anInchis(an) ? `<div class="card" style="border:2px solid var(--verde)"><b>🔒 Anul ${an} este închis.</b> Poți vedea tot, dar nu mai poți adăuga sau modifica nimic în ${an}.
     <div class="actions" style="margin-top:8px"><button class="sec" data-cu="redeschide">Redeschide anul ${an}</button></div></div>` : ''}
-  <div class="actions">${anInchis(an) ? '' : '<button data-cu="nou">+ Înființează cultura</button>'}${S.culturi.some(c => anCultura(c) === String(+an - 1)) ? `<button class="sec" data-cu="copiaza">Copiază culturile din ${+an - 1}</button>` : ''}</div>
+  <div class="actions"><button class="sec" data-cu="an-nou">📅 Deschide anul agricol ${+ani[0] + 1}</button>${anInchis(an) ? '' : '<button data-cu="nou">+ Înființează cultura</button>'}${S.culturi.some(c => anCultura(c) === String(+an - 1)) ? `<button class="sec" data-cu="copiaza">Copiază culturile din ${+an - 1}</button>` : ''}</div>
   ${deReparat().length ? `<div class="card" style="border:2px solid var(--rosu)"><b>Datele unor înregistrări au fost schimbate din 2025 în 2026.</b> Le pun înapoi cu data reală, socotite la anul agricol 2026.
     <div class="actions" style="margin-top:8px"><button data-cu="repara">Pune înapoi datele reale</button><button class="sec" data-cu="nu-repara">Nu e cazul</button></div></div>` : ''}
   ${!anInchis(an) && deAtribuit(String(+an - 1)).length ? `<div class="card">Ai ${deAtribuit(String(+an - 1)).length} înregistrări din ${+an - 1}. Ce ai cumpărat sau făcut atunci pentru sezonul ${an} poți trece la anul agricol ${an}, fără să schimbi datele.
@@ -238,7 +247,8 @@ async function inchideAn(an) {
   if (!confirm(`Închizi anul ${an}?\n\n${cs.length} culturi · venituri ${lei(V)} · cheltuieli ${lei(C)} · profit ${lei(V - C)}\n\nDupă închidere nu mai poți adăuga, modifica sau șterge nimic din ${an} (bani, lucrări, semințe, răsaduri, culturi). Statisticile rămân. Îl poți redeschide oricând.`)) return;
   await save('ani', { id: an, inchis: true, inchisLa: new Date().toISOString() });
   for (const c of cs) if (c.status !== 'încheiată') { faraBlocareAn = true; try { await save('culturi', { ...c, status: 'încheiată' }); } finally { faraBlocareAn = false; } }
-  await setare('culturiAn', String(+an + 1)); toast(`Anul ${an} a fost închis`); render();
+  if (aniCulturi().includes(String(+an + 1))) await setare('culturiAn', String(+an + 1));
+  toast(`Anul ${an} a fost închis`); render();
 }
 async function redeschideAn(an) {
   if (!confirm(`Redeschizi anul ${an}? Vei putea din nou adăuga și modifica date în el.`)) return;
@@ -261,6 +271,7 @@ $('#view').addEventListener('click', e => {
     const ultima = [...S.culturi].sort((a, b) => (b.modificat || '').localeCompare(a.modificat || ''))[0];
     if (ultima && anCultura(ultima) !== anCulturiAles()) { await setare('culturiAn', anCultura(ultima)); render(); }
   });
+  if (el.dataset.cu === 'an-nou') deschideAnNou();
   if (el.dataset.cu === 'inchide') inchideAn(anCulturiAles());
   if (el.dataset.cu === 'redeschide') redeschideAn(anCulturiAles());
   if (el.dataset.cu === 'muta') atribuieDialog(String(+anCulturiAles() - 1), anCulturiAles());
