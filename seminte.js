@@ -84,10 +84,10 @@ $('#view').addEventListener('click', e => {
 });
 
 // ---------- Tab „Culturi”: Semințe și Răsaduri ca sub-taburi ----------
-const SUBTABURI = [['seminte', '🫘 Semințe'], ['rasaduri', '🌱 Răsaduri']];
-const vedeRasaduri = () => tab === 'plante' && cfg('subCulturi', 'seminte') === 'rasaduri';
+const SUBTABURI = [['sezon', '📋 Pe an'], ['seminte', '🫘 Semințe'], ['rasaduri', '🌱 Răsaduri']];
+const vedeRasaduri = () => tab === 'plante' && cfg('subCulturi', 'sezon') === 'rasaduri';
 ECRANE.plante = function () {
-  const sub = cfg('subCulturi', 'seminte');
+  const sub = cfg('subCulturi', 'sezon');
   const continut = ECRANE[sub]().replace(/^\s*<h2>[^<]*<\/h2>/, '');
   return `<h2>Culturi</h2>
   <div class="seg">${SUBTABURI.map(([k, l]) => `<button data-sub="${k}" class="${sub === k ? 'on' : ''}">${l}</button>`).join('')}</div>

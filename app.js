@@ -92,7 +92,7 @@ const parcela = id => S.parcele.find(p => p.id === id);
 function numeCultura(id) {
   const c = cultura(id); if (!c) return '';
   const p = parcela(c.parcelaId);
-  return c.nume + (c.soi ? ' ' + c.soi : '') + (p ? ' · ' + p.nume : '');
+  return c.nume + (c.soi ? ' ' + c.soi : '') + (p ? ' · ' + p.nume : '') + ' · ' + anCultura(c);
 }
 function suprafataCultura(c) { return nr(c.suprafata) || nr(parcela(c.parcelaId)?.suprafata); }
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), 2200); }
@@ -155,14 +155,18 @@ async function editTranzactie(t = {}, tipImplicit = 'cheltuială') {
   const campuri = [
     [{ k: 'data', label: 'Data', type: 'date', req: true }, { k: 'suma', label: 'Suma (lei)', type: 'number', req: true }],
     { k: 'categorie', label: 'Categorie', type: 'select', options: e ? CAT_CHELT : CAT_VENIT },
-    [{ k: 'parcelaId', label: 'Parcela', type: 'select', html: parceleOpts(t.parcelaId) }, { k: 'produs', label: 'Produs', ph: 'ex. Roșii', list: produseCunoscute() }],
+    [{ k: 'parcelaId', label: 'Parcela', type: 'select', html: parceleOpts(t.parcelaId) }, { k: 'produs', label: 'Produs', ph: 'ex. Roșii', list: produseCunoscute() }],    { k: 'culturaId', label: 'Cultura (pentru statistici pe cultură)', type: 'select', html: culturiOpts(t.culturaId, true) },
   ];
   if (!e) campuri.push([{ k: 'cantitateKg', label: 'Cantitate vândută (kg)', type: 'number' }, { k: 'pretKg', label: 'Preț / kg (lei)', type: 'number' }]);
   campuri.push({ k: 'descriere', label: 'Descriere', ph: e ? 'ex. 2 saci NPK 16-16-16' : 'ex. la piața Obor' });
   const r = await formular((t.id ? 'Modifică ' : 'Adaugă ') + (e ? 'cheltuială' : 'venit'), campuri,
     { data: UI.ultimaData || azi(), categorie: e ? CAT_CHELT[0] : CAT_VENIT[0], ...t }, {
       sterge: !!t.id, inca: !t.id,
-      onChange: (form, v) => { // calcul automat sumă = kg × preț
+      onChange: (form, v) => { // alegi cultura: completăm parcela și produsul
+        const c = cultura(v.culturaId);
+        if (c && !form.elements.parcelaId.value) form.elements.parcelaId.value = c.parcelaId || '';
+        if (c && !form.elements.produs.value) form.elements.produs.value = c.nume || '';
+        // calcul automat sumă = kg × preț
         if (!e && v.cantitateKg && v.pretKg && document.activeElement !== form.elements.suma) form.elements.suma.value = +(v.cantitateKg * v.pretKg).toFixed(2);
       }
     });
@@ -237,18 +241,19 @@ async function editParcela(p = {}) {
 async function editCultura(c = {}) {
   if (!S.parcele.length) { toast('Adaugă întâi o parcelă'); return editParcela(); }
   const r = await formular(c.id ? 'Modifică cultura' : 'Adaugă cultură', [
-    [{ k: 'nume', label: 'Legumă', req: true, ph: 'ex. Roșii' }, { k: 'soi', label: 'Soi', ph: 'ex. Inimă de bou' }],
-    { k: 'parcelaId', label: 'Parcela', type: 'select', html: opts(S.parcele.map(p => [p.id, p.nume]), c.parcelaId) },
+    [{ k: 'nume', label: 'Legumă', req: true, ph: 'ex. Roșii', list: PRODUSE }, { k: 'soi', label: 'Soi', ph: 'ex. Inimă de bou' }],
+    [{ k: 'an', label: 'Anul (sezonul)', type: 'select', options: aniCulturi() }, { k: 'parcelaId', label: 'Parcela', type: 'select', html: opts(S.parcele.map(p => [p.id, p.nume]), c.parcelaId) }],
     [{ k: 'suprafata', label: 'Suprafață (m²)', type: 'number', ph: 'gol = toată parcela' }, { k: 'nrPlante', label: 'Nr. plante', type: 'number' }],
     [{ k: 'dataPlantare', label: 'Data plantării', type: 'date' }, { k: 'dataRecolta', label: 'Recoltare estimată', type: 'date' }],
     { k: 'status', label: 'Stare', type: 'select', options: ['activă', 'încheiată'] },
     { k: 'note', label: 'Note', type: 'textarea' },
-  ], { status: 'activă', dataPlantare: azi(), parcelaId: S.parcele[0].id, ...c }, { sterge: !!c.id });
+  ], { status: 'activă', parcelaId: S.parcele[0].id, ...c, an: c.an || (c.dataPlantare || '').slice(0, 4) || anCulturiAles() }, { sterge: !!c.id });
   if (!r) return;
   if (r._sterge) {
     await remove('culturi', c.id);
     for (const t of S.tranzactii.filter(x => x.culturaId === c.id)) await save('tranzactii', { ...t, culturaId: '' });
     for (const l of S.lucrari.filter(x => x.culturaId === c.id)) await save('lucrari', { ...l, culturaId: '' });
+    for (const l of S.rasaduri.filter(x => x.culturaId === c.id)) await save('rasaduri', { ...l, culturaId: '' });
     return render();
   }
   await save('culturi', { ...c, ...r }); toast('Salvat'); render();
@@ -511,32 +516,6 @@ function graficLuni(lv, lc) {
   }
   return `<svg class="bar-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Grafic lunar"><line x1="${pad}" x2="${W}" y1="${H - 20}" y2="${H - 20}" stroke="#e1ded6"/>
     <text x="0" y="12" font-size="10" fill="#6b7368">${esc(num(max, 0))}</text>${bars}</svg>`;
-}
-
-async function detaliuCultura(id) {
-  const c = cultura(id); if (!c) return;
-  const st = statCultura(c);
-  const L = S.lucrari.filter(l => l.culturaId === id).sort(byDateDesc);
-  const T = S.tranzactii.filter(t => t.culturaId === id).sort(byDateDesc);
-  const dlg = $('#dlg'), form = $('#dlgForm');
-  form.innerHTML = `<h2>${esc(c.nume)} ${esc(c.soi || '')}</h2>
-    <div class="s" style="color:var(--gri)">${esc(parcela(c.parcelaId)?.nume || '')}${st.m2 ? ' · ' + num(st.m2, 0) + ' m²' : ''}${c.nrPlante ? ' · ' + num(c.nrPlante, 0) + ' plante' : ''} · <span class="chip ${c.status === 'încheiată' ? 'g' : ''}">${esc(c.status || 'activă')}</span></div>
-    ${c.dataPlantare ? `<div class="s" style="color:var(--gri)">Plantat ${dataRo(c.dataPlantare)}${c.dataRecolta ? ' · recoltare estimată ' + dataRo(c.dataRecolta) : ''}</div>` : ''}
-    <div class="grid" style="margin-top:12px"><div class="kpi" style="background:var(--fond)"><div class="l">Profit</div><div class="v ${st.profit >= 0 ? 'pos' : 'neg'}">${lei(st.profit)}</div></div>
-      <div class="kpi" style="background:var(--fond)"><div class="l">Recoltat</div><div class="v">${num(st.kg, 0)} kg</div></div></div>
-    ${c.note ? `<p>${esc(c.note)}</p>` : ''}
-    <h3>Lucrări (${L.length})</h3>${L.length ? L.map(rowLucr).join('') : '<div class="empty">Nicio lucrare.</div>'}
-    <h3>Bani (${T.length})</h3>${T.length ? T.map(rowTranz).join('') : '<div class="empty">Nicio tranzacție.</div>'}
-    <div class="dlg-actions"><button type="button" class="sec left" data-a="edit">Modifică</button><button type="button" class="sec" data-a="lucr">+ Lucrare</button><button type="button" data-a="close">Închide</button></div>`;
-  form.onsubmit = e => e.preventDefault(); form.oninput = null; dlg.onclose = null;
-  form.onclick = e => {
-    const a = e.target.closest('[data-a]')?.dataset.a, r = e.target.closest('[data-edit-l],[data-edit-t]');
-    if (a === 'close') dlg.close();
-    else if (a === 'edit') { dlg.close(); editCultura(c); }
-    else if (a === 'lucr') { dlg.close(); editLucrare({ culturaId: id }); }
-    else if (r) { dlg.close(); r.dataset.editL ? editLucrare(S.lucrari.find(x => x.id === r.dataset.editL)) : editTranzactie(S.tranzactii.find(x => x.id === r.dataset.editT)); }
-  };
-  dlg.showModal();
 }
 
 // ---------- Copie de siguranță ----------

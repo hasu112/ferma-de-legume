@@ -1,7 +1,7 @@
 // Service worker: aplicația funcționează și fără internet.
-const CACHE = 'ferma-v11';
-const FILES = ['./', 'index.html', 'style.css', 'app.js', 'rasaduri.js', 'seminte.js', 'sync.js', 'config.js', 'vendor/supabase.js', 'manifest.webmanifest',
-  'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png'];
+const CACHE = 'ferma-v12';
+const FILES = ['./', 'index.html', 'style.css', 'app.js', 'rasaduri.js', 'seminte.js', 'culturi.js', 'sync.js', 'config.js', 'vendor/supabase.js', 'manifest.webmanifest',
+  'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png', 'icons/icon.svg'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));

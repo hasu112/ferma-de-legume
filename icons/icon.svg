@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c98a4b"/><stop offset="1" stop-color="#8a5526"/></linearGradient>
+    <radialGradient id="tom" cx=".35" cy=".35" r=".7"><stop offset="0" stop-color="#ff6b4a"/><stop offset="1" stop-color="#c62a1c"/></radialGradient>
+    <radialGradient id="egg" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#8a4fb0"/><stop offset="1" stop-color="#4a1f66"/></radialGradient>
+    <clipPath id="cos"><path d="M92 268 H420 L388 430 Q384 446 368 446 H144 Q128 446 124 430 Z"/></clipPath>
+  </defs>
+  <!-- chenar verde -->
+  <rect x="0" y="0" width="512" height="512" rx="112" fill="#2f6b3a"/>
+  <rect x="34" y="34" width="444" height="444" rx="84" fill="#f5f3ee"/>
+  <!-- toartă -->
+  <path d="M150 272 Q150 120 256 120 Q362 120 362 272" fill="none" stroke="#8a5526" stroke-width="18" stroke-linecap="round"/>
+  <!-- salată / frunze -->
+  <path d="M120 270 Q110 200 160 190 Q170 150 215 170 Q235 140 260 175 L250 270 Z" fill="#5fae3e"/>
+  <path d="M140 268 Q140 215 180 205 Q195 180 222 195" fill="none" stroke="#3d8a2a" stroke-width="7" stroke-linecap="round"/>
+  <!-- morcov -->
+  <path d="M300 268 L352 150 Q360 138 368 148 L340 268 Z" fill="#f08a24"/>
+  <path d="M318 230 L334 232 M330 200 L344 203 M340 175 L352 178" stroke="#c96a12" stroke-width="5" stroke-linecap="round"/>
+  <path d="M358 146 Q350 112 334 104 M362 144 Q372 110 392 104 M360 144 Q362 116 366 96" fill="none" stroke="#4c9a2f" stroke-width="9" stroke-linecap="round"/>
+  <!-- vânătă -->
+  <ellipse cx="226" cy="222" rx="38" ry="62" transform="rotate(-28 226 222)" fill="url(#egg)"/>
+  <path d="M250 168 Q262 150 276 150 L268 172 Q258 182 246 178 Z" fill="#4c9a2f"/>
+  <!-- roșii -->
+  <circle cx="290" cy="242" r="46" fill="url(#tom)"/>
+  <path d="M272 204 L290 214 L308 204 L300 218 L314 224 L290 224 L266 224 L280 218 Z" fill="#3d8a2a"/>
+  <circle cx="190" cy="258" r="38" fill="url(#tom)"/>
+  <path d="M176 226 L190 234 L204 226 L198 238 L208 242 L190 242 L172 242 L182 238 Z" fill="#3d8a2a"/>
+  <!-- ardei -->
+  <path d="M352 222 Q388 218 392 252 Q394 282 372 282 Q356 284 344 270 Q332 250 352 222 Z" fill="#f4c21a"/>
+  <path d="M366 222 Q366 206 378 200" fill="none" stroke="#3d8a2a" stroke-width="7" stroke-linecap="round"/>
+  <!-- coș -->
+  <path d="M92 268 H420 L388 430 Q384 446 368 446 H144 Q128 446 124 430 Z" fill="url(#bk)"/>
+  <g clip-path="url(#cos)" stroke="#6e3f17" stroke-width="6" opacity=".55">
+    <path d="M80 318 H432 M80 368 H432 M80 410 H432"/>
+    <path d="M150 268 L164 450 M206 268 L212 450 M256 268 V450 M306 268 L300 450 M362 268 L348 450"/>
+  </g>
+  <rect x="80" y="254" width="352" height="30" rx="15" fill="#a8692f"/>
+  <rect x="80" y="254" width="352" height="10" rx="5" fill="#c98a4b" opacity=".7"/>
+</svg>

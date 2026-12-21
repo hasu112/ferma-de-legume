@@ -159,6 +159,7 @@ async function editRasad(r = {}) {
   const res = await formular(r.id ? 'Modifică lotul' : 'Lot nou semănat', [
     [{ k: 'produs', label: 'Legumă', req: true, ph: 'ex. Roșii', list: PRODUSE }, { k: 'soi', label: 'Soi', ph: 'ex. Inimă de bou' }],
     { k: 'seminteId', label: 'Din ce semințe (tab Semințe)', type: 'select', html: seminteOpts(r.seminteId) },
+    { k: 'culturaId', label: 'Pentru cultura (tab Culturi pe an)', type: 'select', html: culturiOpts(r.culturaId, true) },
     [{ k: 'dataSemanat', label: 'Data semănării', type: 'date', req: true }, { k: 'nrSemanate', label: 'Semințe semănate', type: 'number', req: true }],
     [{ k: 'dataRasarire', label: 'Data răsăririi', type: 'date' }, { k: 'nrRasarite', label: 'Semințe răsărite', type: 'number' }],
     [{ k: 'substrat', label: 'Substrat', type: 'select', options: SUBSTRATURI }, { k: 'tavi', label: 'Tăvi / alveole', ph: 'ex. 4 tăvi × 104' }],

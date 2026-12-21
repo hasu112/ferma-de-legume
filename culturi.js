@@ -1,0 +1,130 @@
+'use strict';
+/* Ferma de legume — Culturi pe an: înființezi cultura pentru un an (ex. Roșii 2026 în Solar 1),
+   îi adaugi cheltuieli, venituri, lucrări și loturi de răsaduri, iar aplicația calculează statisticile. */
+
+const anCultura = c => String(c.an || (c.dataPlantare || '').slice(0, 4) || azi().slice(0, 4));
+const loturiCultura = id => S.rasaduri.filter(r => r.culturaId === id);
+function aniCulturi() {
+  const acum = +azi().slice(0, 4);
+  return [...new Set([String(acum + 1), String(acum), ...S.culturi.map(anCultura), ...S.tranzactii.map(t => (t.data || '').slice(0, 4))])].filter(Boolean).sort().reverse();
+}
+const anCulturiAles = () => cfg('culturiAn', azi().slice(0, 4));
+
+/** Toate cifrele unei culturi. Include costurile loturilor de răsaduri și partea de semințe folosită. */
+function statsCultura(c) {
+  const loturi = loturiCultura(c.id), lIds = new Set(loturi.map(r => r.id));
+  const T = S.tranzactii.filter(t => t.culturaId === c.id || (t.rasadId && lIds.has(t.rasadId)));
+  const L = S.lucrari.filter(l => l.culturaId === c.id);
+  // semințe: prețul pachetului împărțit la câte semințe s-au folosit pentru loturile acestei culturi
+  let seminte = 0;
+  for (const r of loturi) {
+    const p = typeof saminta === 'function' && saminta(r.seminteId);
+    if (!p || !nr(p.pret) || T.some(t => t.semintaId === p.id)) continue;
+    seminte += p.unitate === 'semințe' && nr(p.cantitate) ? nr(p.pret) * Math.min(1, nr(r.nrSemanate) / nr(p.cantitate)) : 0;
+  }
+  const v = sum(T.filter(t => t.tip === 'venit')), ch = sum(T.filter(t => t.tip === 'cheltuială')) + seminte;
+  const kgRec = L.filter(l => l.tip === 'Recoltat').reduce((s, l) => s + nr(l.cantitateKg), 0);
+  const kgVand = T.filter(t => t.tip === 'venit').reduce((s, t) => s + nr(t.cantitateKg), 0);
+  const lv = Array(12).fill(0), lc = Array(12).fill(0), cat = {};
+  T.forEach(t => {
+    const m = +(t.data || '').slice(5, 7) - 1;
+    if (m >= 0) (t.tip === 'venit' ? lv : lc)[m] += nr(t.suma);
+    if (t.tip === 'cheltuială') cat[t.categorie] = (cat[t.categorie] || 0) + nr(t.suma);
+  });
+  if (seminte) cat['Semințe (partea folosită)'] = (cat['Semințe (partea folosită)'] || 0) + seminte;
+  return { T, L, loturi, v, ch, profit: v - ch, seminte, kgRec, kgVand, kg: kgRec || kgVand, m2: suprafataCultura(c), lv, lc, cat };
+}
+
+ECRANE.sezon = function () {
+  const ani = aniCulturi(); let an = anCulturiAles(); if (!ani.includes(an)) an = ani[1] || ani[0];
+  const cs = S.culturi.filter(c => anCultura(c) === an).sort((a, b) => (a.nume || '').localeCompare(b.nume || ''));
+  const st = cs.map(c => [c, statsCultura(c)]);
+  const V = st.reduce((s, [, x]) => s + x.v, 0), C = st.reduce((s, [, x]) => s + x.ch, 0);
+  const T = S.tranzactii.filter(t => (t.data || '').startsWith(an));
+  const generale = sum(T.filter(t => t.tip === 'cheltuială' && !t.culturaId && !t.rasadId));
+  return `<h2>Culturi</h2>
+  <div class="filters"><select id="fAnCult">${opts(ani, an)}</select></div>
+  <div class="actions"><button data-cu="nou">+ Cultură ${an}</button>${S.culturi.some(c => anCultura(c) === String(+an - 1)) ? `<button class="sec" data-cu="copiaza">Copiază culturile din ${+an - 1}</button>` : ''}</div>
+  ${cs.length ? `<div class="grid">
+    <div class="kpi"><div class="l">Venituri culturi ${an}</div><div class="v pos">${lei(V)}</div></div>
+    <div class="kpi"><div class="l">Cheltuieli culturi ${an}</div><div class="v neg">${lei(C)}</div></div>
+    <div class="kpi"><div class="l">Profit culturi ${an}</div><div class="v ${V - C >= 0 ? 'pos' : 'neg'}">${lei(V - C)}</div></div>
+    <div class="kpi"><div class="l">Cheltuieli generale ${an}</div><div class="v neg">${lei(generale)}</div><div class="l">nelegate de o cultură</div></div>
+  </div>` : ''}
+  <div class="card">${cs.length ? st.map(([c, x]) => `<div class="row click" data-det-c="${c.id}"><div class="main">
+      <div class="t">${esc(c.nume)}${c.soi ? ' <span style="font-weight:400">' + esc(c.soi) + '</span>' : ''}${c.status === 'încheiată' ? ' <span class="chip g">încheiată</span>' : ''}</div>
+      <div class="s">${esc(numeParcela(c.parcelaId))}${x.m2 ? ' · ' + num(x.m2, 0) + ' m²' : ''}${c.nrPlante ? ' · ' + num(nr(c.nrPlante), 0) + ' plante' : ''}</div>
+      <div class="s">${lei(x.v)} venit · ${lei(x.ch)} cheltuieli${x.kg ? ' · ' + num(x.kg, 0) + ' kg' : ''}</div></div>
+      <div class="amt ${x.profit >= 0 ? 'pos' : 'neg'}">${lei(x.profit)}</div></div>`).join('')
+    : `<div class="empty">Nicio cultură în ${an}. Apasă „+ Cultură ${an}” (ex. Roșii Inimă de bou în Solar 1).</div>`}</div>
+  ${cs.length > 1 ? `<div class="card"><h3 style="margin-top:0">Comparație ${an}</h3><div style="overflow-x:auto"><table>
+    <tr><th>Cultura</th><th class="n">Profit</th><th class="n">lei/m²</th><th class="n">kg</th><th class="n">kg/m²</th><th class="n">Cost/kg</th></tr>
+    ${st.sort((a, b) => b[1].profit - a[1].profit).map(([c, x]) => `<tr><td>${esc(c.nume)} ${esc(c.soi || '')}</td><td class="n ${x.profit >= 0 ? 'pos' : 'neg'}">${lei(x.profit)}</td>
+      <td class="n">${x.m2 ? num(x.profit / x.m2, 1) : '–'}</td><td class="n">${x.kg ? num(x.kg, 0) : '–'}</td><td class="n">${x.m2 && x.kg ? num(x.kg / x.m2, 1) : '–'}</td><td class="n">${x.kg ? lei(x.ch / x.kg) : '–'}</td></tr>`).join('')}
+  </table></div></div>` : ''}`;
+};
+
+/** Fișa culturii: statistici + tot ce ține de ea în anul respectiv. */
+async function detaliuCultura(id) {
+  const c = cultura(id); if (!c) return;
+  const x = statsCultura(c), an = anCultura(c);
+  const catArr = Object.entries(x.cat).sort((a, b) => b[1] - a[1]), maxCat = catArr[0]?.[1] || 1;
+  const rand = (l, v) => v ? `<div class="kpi" style="background:var(--fond)"><div class="l">${l}</div><div class="v" style="font-size:18px">${v}</div></div>` : '';
+  const dlg = $('#dlg'), form = $('#dlgForm');
+  form.innerHTML = `<h2>${esc(c.nume)} ${esc(c.soi || '')} · ${an}</h2>
+    <div class="s" style="color:var(--gri)">${esc(numeParcela(c.parcelaId))}${x.m2 ? ' · ' + num(x.m2, 0) + ' m²' : ''}${c.nrPlante ? ' · ' + num(nr(c.nrPlante), 0) + ' plante' : ''} · <span class="chip ${c.status === 'încheiată' ? 'g' : ''}">${esc(c.status || 'activă')}</span>
+      ${c.dataPlantare ? '<br>Plantat ' + dataRo(c.dataPlantare) : ''}${c.dataRecolta ? ' · recoltare estimată ' + dataRo(c.dataRecolta) : ''}</div>
+    <div class="actions" style="margin-top:10px"><button type="button" class="mini" data-a="ch">+ Cheltuială</button><button type="button" class="mini" data-a="ve">+ Venit</button>
+      <button type="button" class="mini sec" data-a="lucr">+ Lucrare / recoltă</button><button type="button" class="mini sec" data-a="lot">+ Lot răsaduri</button></div>
+    <div class="grid" style="margin-top:8px">
+      <div class="kpi" style="background:var(--fond)"><div class="l">Venituri</div><div class="v pos" style="font-size:18px">${lei(x.v)}</div></div>
+      <div class="kpi" style="background:var(--fond)"><div class="l">Cheltuieli</div><div class="v neg" style="font-size:18px">${lei(x.ch)}</div></div>
+      <div class="kpi" style="background:var(--fond)"><div class="l">Profit</div><div class="v ${x.profit >= 0 ? 'pos' : 'neg'}" style="font-size:18px">${lei(x.profit)}</div></div>
+      ${rand('Recoltat', x.kgRec ? num(x.kgRec, 0) + ' kg' : '')}${rand('Vândut', x.kgVand ? num(x.kgVand, 0) + ' kg' : '')}
+      ${rand('Profit / m²', x.m2 && (x.v || x.ch) ? lei(x.profit / x.m2) : '')}${rand('Producție / m²', x.m2 && x.kg ? num(x.kg / x.m2, 1) + ' kg' : '')}
+      ${rand('Cost / kg', x.kg && x.ch ? lei(x.ch / x.kg) : '')}${rand('Preț mediu vânzare', x.kgVand ? lei(x.v / x.kgVand) + '/kg' : '')}
+      ${rand('Profit / plantă', nr(c.nrPlante) && (x.v || x.ch) ? lei(x.profit / nr(c.nrPlante)) : '')}
+    </div>
+    ${x.v || x.ch ? `<h3>Pe luni</h3>${graficLuni(x.lv, x.lc)}<div class="legend"><span><i style="background:var(--verde)"></i>Venituri</span><span><i style="background:var(--rosu)"></i>Cheltuieli</span></div>` : ''}
+    ${catArr.length ? `<h3>Cheltuieli pe categorii</h3>${catArr.map(([k, v]) => `<div class="hbar"><span class="n" title="${esc(k)}">${esc(k)}</span><span class="b"><i class="r" style="width:${(v / maxCat * 100).toFixed(1)}%"></i></span><span class="v">${lei(v)}</span></div>`).join('')}` : ''}
+    ${c.note ? `<p>${esc(c.note)}</p>` : ''}
+    ${x.loturi.length ? `<h3>Loturi de răsaduri (${x.loturi.length})</h3>${x.loturi.map(r => `<div class="row click" data-a-lot="${r.id}"><div class="main"><div class="t">${esc(r.produs)} ${esc(r.soi || '')}</div>
+      <div class="s">semănat ${dataRo(r.dataSemanat)} · ${num(nr(r.nrSemanate), 0)} semințe${germ(r) !== null ? ' · germinație ' + num(germ(r), 0) + '%' : ''}</div></div></div>`).join('')}` : ''}
+    <h3>Bani (${x.T.length})</h3>${x.T.length ? [...x.T].sort(byDateDesc).map(rowTranz).join('') : '<div class="empty">Nimic încă. Apasă „+ Cheltuială” sau „+ Venit”.</div>'}
+    <h3>Lucrări (${x.L.length})</h3>${x.L.length ? [...x.L].sort(byDateDesc).map(rowLucr).join('') : '<div class="empty">Nicio lucrare.</div>'}
+    <div class="dlg-actions"><button type="button" class="sec left" data-a="edit">Modifică cultura</button><button type="button" data-a="close">Închide</button></div>`;
+  form.onsubmit = e => e.preventDefault(); form.oninput = null; form.onchange = null; dlg.onclose = null;
+  const apoi = async p => { await p; if (cultura(id)) detaliuCultura(id); };
+  const baza = { culturaId: id, parcelaId: c.parcelaId, produs: c.nume, data: an === azi().slice(0, 4) ? azi() : an + '-' + azi().slice(5) };
+  form.onclick = e => {
+    const a = e.target.closest('[data-a]')?.dataset.a, r = e.target.closest('[data-edit-l],[data-edit-t],[data-a-lot]');
+    if (a === 'close') return dlg.close();
+    if (r?.dataset.aLot) return detaliuRasad(r.dataset.aLot);
+    if (!a && !r) return;
+    dlg.close();
+    if (a === 'edit') apoi(editCultura(c));
+    else if (a === 'ch') apoi(editTranzactie({ ...baza, tip: 'cheltuială' }));
+    else if (a === 've') apoi(editTranzactie({ ...baza, tip: 'venit' }));
+    else if (a === 'lucr') apoi(editLucrare({ culturaId: id, data: baza.data }));
+    else if (a === 'lot') editRasad({ culturaId: id, produs: c.nume, soi: c.soi || '' });
+    else if (r.dataset.editL) apoi(editLucrare(S.lucrari.find(y => y.id === r.dataset.editL)));
+    else apoi(editTranzactie(S.tranzactii.find(y => y.id === r.dataset.editT)));
+  };
+  incarcaPoze(form);
+  if (!dlg.open) dlg.showModal();
+}
+
+/** Culturile anului trecut, refăcute pentru anul ales (fără bani și lucrări). */
+async function copiazaCulturi(an) {
+  const vechi = S.culturi.filter(c => anCultura(c) === String(+an - 1));
+  if (!confirm(`Creez în ${an} aceleași ${vechi.length} culturi ca în ${+an - 1} (aceeași legumă, soi, parcelă, suprafață)? Banii și lucrările nu se copiază.`)) return;
+  for (const c of vechi) await save('culturi', { nume: c.nume, soi: c.soi || '', parcelaId: c.parcelaId, suprafata: c.suprafata || '', nrPlante: c.nrPlante || '', an, status: 'activă', dataPlantare: '', dataRecolta: '', note: '' });
+  toast(`${vechi.length} culturi create pentru ${an}`); render();
+}
+
+$('#view').addEventListener('click', e => {
+  const el = e.target.closest('[data-cu]'); if (!el) return;
+  if (el.dataset.cu === 'nou') editCultura({ an: anCulturiAles() });
+  if (el.dataset.cu === 'copiaza') copiazaCulturi(anCulturiAles());
+});
+$('#view').addEventListener('change', async e => { if (e.target.id === 'fAnCult') { await setare('culturiAn', e.target.value); render(); } });
