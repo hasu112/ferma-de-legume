@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ferma de legume</title>
+<meta name="theme-color" content="#2f6b3a">
+<meta name="description" content="Evidența cheltuielilor, veniturilor și lucrărilor pentru o fermă de legume.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Ferma">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="logo">🥬</span><span>Ferma de legume</span></div>
+  <span id="syncStare" class="sync-stare"></span>
+  <button id="btnInstall" class="ghost hidden" type="button">Instalează</button>
+</header>
+
+<main id="view" aria-live="polite"></main>
+
+<nav class="tabs" aria-label="Meniu principal">
+  <button data-tab="bani" class="active"><span>💰</span>Bani</button>
+  <button data-tab="rasaduri"><span>🌱</span>Răsaduri</button>
+  <button data-tab="statistici"><span>📊</span>Statistici</button>
+  <button data-tab="setari"><span>⚙️</span>Parcele și date</button>
+</nav>
+
+<dialog id="dlg"><form method="dialog" id="dlgForm"></form></dialog>
+<div id="toast" role="status"></div>
+
+<script src="app.js"></script>
+<script src="rasaduri.js"></script>
+<script src="vendor/supabase.js"></script>
+<script src="config.js"></script>
+<script src="sync.js"></script>
+</body>
+</html>
