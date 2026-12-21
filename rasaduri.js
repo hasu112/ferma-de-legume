@@ -159,14 +159,14 @@ async function editRasad(r = {}) {
   const res = await formular(r.id ? 'Modifică lotul' : 'Lot nou semănat', [
     [{ k: 'produs', label: 'Legumă', req: true, ph: 'ex. Roșii', list: PRODUSE }, { k: 'soi', label: 'Soi', ph: 'ex. Inimă de bou' }],
     { k: 'seminteId', label: 'Din ce semințe (tab Semințe)', type: 'select', html: seminteOpts(r.seminteId) },
-    { k: 'culturaId', label: 'Pentru cultura (tab Culturi pe an)', type: 'select', html: culturiOpts(r.culturaId, true) },
+    [{ k: 'anAgricol', label: 'An agricol', type: 'select', options: aniCulturi() }, { k: 'culturaId', label: 'Pentru cultura', type: 'select', html: culturiOpts(r.culturaId, true) }],
     [{ k: 'dataSemanat', label: 'Data semănării', type: 'date', req: true }, { k: 'nrSemanate', label: 'Semințe semănate', type: 'number', req: true }],
     [{ k: 'dataRasarire', label: 'Data răsăririi', type: 'date' }, { k: 'nrRasarite', label: 'Semințe răsărite', type: 'number' }],
     [{ k: 'substrat', label: 'Substrat', type: 'select', options: SUBSTRATURI }, { k: 'tavi', label: 'Tăvi / alveole', ph: 'ex. 4 tăvi × 104' }],
     [{ k: 'locatie', label: 'Unde stau', ph: 'ex. Solar 1, răsadniță' }, { k: 'stare', label: 'Stare', type: 'select', options: STARE_RASAD }],
     { k: 'costSeminte', label: 'Alte costuri ale lotului: turbă, tăvi (lei, opțional)', type: 'number' },
     { k: 'note', label: 'Note', type: 'textarea' },
-  ], { dataSemanat: azi(), substrat: SUBSTRATURI[0], stare: 'în creștere', ...r }, {
+  ], { dataSemanat: azi(), substrat: SUBSTRATURI[0], stare: 'în creștere', ...r, anAgricol: r.id ? anAgr(r, 'rasaduri') : (r.anAgricol || anAgricolCurent()) }, {
     sterge: !!r.id,
     onChange: (form, v) => { // alegi semințele: completăm leguma și soiul
       const x = saminta(v.seminteId); if (!x) return;
@@ -187,7 +187,7 @@ async function editRasad(r = {}) {
   if (nr(res.nrRasarite) > nr(res.nrSemanate)) { alert('Răsărite nu pot fi mai multe decât semănate.'); return editRasad({ ...r, ...res }); }
   const salvat = await save('rasaduri', { jurnal: [], poze: [], ...r, ...res });
   // Costul semințelor intră și la cheltuieli (categoria Semințe și răsaduri)
-  if (nr(res.costSeminte) > 0) await save('tranzactii', { ...(legata || {}), tip: 'cheltuială', rasadId: salvat.id, data: res.dataSemanat, suma: nr(res.costSeminte), categorie: 'Semințe și răsaduri', produs: res.produs, parcelaId: legata?.parcelaId || '', descriere: 'Turbă, tăvi pentru răsaduri ' + res.produs + (res.soi ? ' ' + res.soi : '') });
+  if (nr(res.costSeminte) > 0) await save('tranzactii', { ...(legata || {}), tip: 'cheltuială', rasadId: salvat.id, data: res.dataSemanat, anAgricol: res.anAgricol, suma: nr(res.costSeminte), categorie: 'Semințe și răsaduri', produs: res.produs, parcelaId: legata?.parcelaId || '', descriere: 'Turbă, tăvi pentru răsaduri ' + res.produs + (res.soi ? ' ' + res.soi : '') });
   else if (legata) await remove('tranzactii', legata.id);
   toast('Salvat'); render(); detaliuRasad(salvat.id);
 }
@@ -262,6 +262,9 @@ const imgPoza = (id, stil, extra = '') => `<img data-poza="${id}" alt="" ${extra
 
 /** Pozele vechi (păstrate în lot) se mută în baza locală, ca să nu încetinească sincronizarea. */
 async function migreazaPoze() {
+  faraBlocareAn = true; try { await migreazaPozeLot(); } finally { faraBlocareAn = false; }
+}
+async function migreazaPozeLot() {
   for (const r of S.rasaduri) {
     if (!(r.poze || []).some(p => p.src)) continue;
     for (const p of r.poze) if (p.src) { await DB.put('poze', { id: p.id, src: p.src, sus: false }); POZE.cache.set(p.id, p.src); }

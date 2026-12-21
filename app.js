@@ -13,14 +13,14 @@ const PARCELE_IMPLICITE = [['Solar 1', 'Solar'], ['Solar 2', 'Solar'], ['Solar 3
 const TIP_LUCR = ['Arat / discuit', 'Semănat', 'Plantat răsaduri', 'Irigat', 'Fertilizat', 'Tratament fitosanitar',
   'Prășit / erbicidat', 'Palisat / copilit', 'Recoltat', 'Altele'];
 const LUNI = ['ian', 'feb', 'mar', 'apr', 'mai', 'iun', 'iul', 'aug', 'sep', 'oct', 'noi', 'dec'];
-const STORES = ['parcele', 'culturi', 'tranzactii', 'lucrari', 'remindere', 'setari', 'rasaduri', 'senzori', 'seminte'];
+const STORES = ['parcele', 'culturi', 'tranzactii', 'lucrari', 'remindere', 'setari', 'rasaduri', 'senzori', 'seminte', 'ani'];
 
 // ---------- Baza de date (IndexedDB) ----------
 const DB = {
   db: null,
   open() {
     return new Promise((res, rej) => {
-      const r = indexedDB.open('ferma-de-legume', 5);
+      const r = indexedDB.open('ferma-de-legume', 6);
       r.onupgradeneeded = () => {
         const d = r.result;
         for (const s of [...STORES, 'coada', 'poze']) if (!d.objectStoreNames.contains(s)) d.createObjectStore(s, { keyPath: 'id' });
@@ -44,7 +44,7 @@ const DB = {
 };
 
 // Starea în memorie (copie a bazei de date)
-const S = { parcele: [], culturi: [], tranzactii: [], lucrari: [], remindere: [], setari: {}, rasaduri: [], senzori: [], seminte: [] };
+const S = { parcele: [], culturi: [], tranzactii: [], lucrari: [], remindere: [], setari: {}, rasaduri: [], senzori: [], seminte: [], ani: [] };
 let tab = 'bani';
 // Apelată la fiecare salvare/ștergere; sync.js o înlocuiește ca să trimită schimbările în Supabase.
 let laSchimbare = () => {};
@@ -57,7 +57,26 @@ async function loadAll() {
     else S[s] = rows;
   }
 }
+// ---------- Ani închiși: nu se mai adaugă, modifică sau șterge nimic în ei până la redeschidere ----------
+let faraBlocareAn = false;
+// Anul agricol: o cumpărare din dec 2025 pentru sezonul 2026 are data 2025, dar anAgricol 2026.
+const DATA_CAMP = { tranzactii: 'data', lucrari: 'data', seminte: 'dataCumparare', rasaduri: 'dataSemanat' };
+function anAgr(o, store = 'tranzactii') {
+  if (!o) return '';
+  if (store === 'culturi') return String(o.an || (o.dataPlantare || '').slice(0, 4));
+  return String(o.anAgricol || (o[DATA_CAMP[store]] || '').slice(0, 4));
+}
+const anAgricolCurent = () => cfg('culturiAn', azi().slice(0, 4));
+const campAnAgricol = () => ({ k: 'anAgricol', label: 'An agricol', type: 'select', options: aniCulturi() });
+const anInchis = an => !!an && S.ani.some(a => a.id === String(an) && a.inchis);
+function anulInregistrarii(store, o) { return DATA_CAMP[store] || store === 'culturi' ? anAgr(o, store) : ''; }
+function verificaAn(store, nou, vechi) {
+  if (faraBlocareAn) return;
+  const an = [anulInregistrarii(store, vechi), anulInregistrarii(store, nou)].find(anInchis);
+  if (an) { alert(`Anul ${an} este închis, nu se mai pot adăuga sau modifica date în el.\n\nAlege altă dată, sau redeschide anul din Culturi → Pe an.`); throw new Error('an închis'); }
+}
 async function save(store, obj) {
+  verificaAn(store, obj, obj.id && S[store]?.find(x => x.id === obj.id));
   if (!obj.id) obj.id = uid();
   obj.modificat = new Date().toISOString();
   await DB.put(store, obj);
@@ -67,6 +86,7 @@ async function save(store, obj) {
   return obj;
 }
 async function remove(store, id) {
+  verificaAn(store, null, S[store]?.find(x => x.id === id));
   await DB.del(store, id);
   laSchimbare(store, id, true);
   S[store] = S[store].filter(x => x.id !== id);
@@ -154,13 +174,14 @@ async function editTranzactie(t = {}, tipImplicit = 'cheltuială') {
   const e = tip === 'cheltuială';
   const campuri = [
     [{ k: 'data', label: 'Data', type: 'date', req: true }, { k: 'suma', label: 'Suma (lei)', type: 'number', req: true }],
+    campAnAgricol(),
     { k: 'categorie', label: 'Categorie', type: 'select', options: e ? CAT_CHELT : CAT_VENIT },
     [{ k: 'parcelaId', label: 'Parcela', type: 'select', html: parceleOpts(t.parcelaId) }, { k: 'produs', label: 'Produs', ph: 'ex. Roșii', list: produseCunoscute() }],    { k: 'culturaId', label: 'Cultura (pentru statistici pe cultură)', type: 'select', html: culturiOpts(t.culturaId, true) },
   ];
   if (!e) campuri.push([{ k: 'cantitateKg', label: 'Cantitate vândută (kg)', type: 'number' }, { k: 'pretKg', label: 'Preț / kg (lei)', type: 'number' }]);
   campuri.push({ k: 'descriere', label: 'Descriere', ph: e ? 'ex. 2 saci NPK 16-16-16' : 'ex. la piața Obor' });
   const r = await formular((t.id ? 'Modifică ' : 'Adaugă ') + (e ? 'cheltuială' : 'venit'), campuri,
-    { data: UI.ultimaData || azi(), categorie: e ? CAT_CHELT[0] : CAT_VENIT[0], ...t }, {
+    { data: UI.ultimaData || azi(), categorie: e ? CAT_CHELT[0] : CAT_VENIT[0], ...t, anAgricol: t.id ? anAgr(t) : (t.anAgricol || anAgricolCurent()) }, {
       sterge: !!t.id, inca: !t.id,
       onChange: (form, v) => { // alegi cultura: completăm parcela și produsul
         const c = cultura(v.culturaId);
@@ -177,20 +198,20 @@ async function editTranzactie(t = {}, tipImplicit = 'cheltuială') {
   UI.ultimaData = r.data;
   toast('Salvat'); render();
   // „Salvează și încă una”: păstrează data, categoria și parcela
-  if (inca) editTranzactie({ tip, data: r.data, categorie: r.categorie, parcelaId: r.parcelaId, produs: r.produs });
+  if (inca) editTranzactie({ tip, data: r.data, anAgricol: r.anAgricol, categorie: r.categorie, parcelaId: r.parcelaId, produs: r.produs, culturaId: r.culturaId });
 }
 
 async function editLucrare(l = {}) {
   const campuri = [
     [{ k: 'data', label: 'Data', type: 'date', req: true }, { k: 'tip', label: 'Lucrare', type: 'select', options: TIP_LUCR }],
-    { k: 'culturaId', label: 'Cultura', type: 'select', html: culturiOpts(l.culturaId, true) },
+    [campAnAgricol(), { k: 'culturaId', label: 'Cultura', type: 'select', html: culturiOpts(l.culturaId, true) }],
     [{ k: 'ore', label: 'Ore lucrate', type: 'number' }, { k: 'cost', label: 'Cost (lei)', type: 'number' }],
     [{ k: 'produs', label: 'Produs folosit', ph: 'ex. Topaz, azotat' }, { k: 'doza', label: 'Doză', ph: 'ex. 0,5 l/ha' }],
     { k: 'pauzaZile', label: 'Pauză până la recoltare (zile)', type: 'number' },
     { k: 'cantitateKg', label: 'Cantitate recoltată (kg)', type: 'number' },
     { k: 'note', label: 'Note', type: 'textarea' },
   ];
-  const r = await formular(l.id ? 'Modifică lucrarea' : 'Adaugă lucrare', campuri, { data: azi(), tip: TIP_LUCR[0], ...l }, {
+  const r = await formular(l.id ? 'Modifică lucrarea' : 'Adaugă lucrare', campuri, { data: azi(), tip: TIP_LUCR[0], ...l, anAgricol: l.id ? anAgr(l, 'lucrari') : (l.anAgricol || anAgricolCurent()) }, {
     sterge: !!l.id,
     onChange: (form, v) => {
       arata(form, 'pauzaZile', v.tip === 'Tratament fitosanitar');
@@ -210,7 +231,7 @@ async function editLucrare(l = {}) {
   // Presupunere: costul unei lucrări intră automat și la cheltuieli
   if (nr(r.cost) > 0) {
     await save('tranzactii', {
-      ...(legata || {}), tip: 'cheltuială', lucrareId: salvata.id, data: r.data, suma: nr(r.cost),
+      ...(legata || {}), tip: 'cheltuială', lucrareId: salvata.id, data: r.data, anAgricol: r.anAgricol, suma: nr(r.cost),
       categorie: categoriePentru(r.tip), culturaId: r.culturaId, descriere: r.tip + (r.produs ? ' – ' + r.produs : ''),
     });
   } else if (legata) await remove('tranzactii', legata.id);
@@ -332,7 +353,7 @@ function rowLucr(l) {
 const ECRANE = {
   acasa() {
     const z = azi(), luna = z.slice(0, 7), an = z.slice(0, 4);
-    const tl = S.tranzactii.filter(t => (t.data || '').startsWith(luna)), ta = S.tranzactii.filter(t => (t.data || '').startsWith(an));
+    const tl = S.tranzactii.filter(t => (t.data || '').startsWith(luna)), ta = S.tranzactii.filter(t => anAgr(t) === an);
     const vL = sum(tl.filter(t => t.tip === 'venit')), cL = sum(tl.filter(t => t.tip === 'cheltuială'));
     const vA = sum(ta.filter(t => t.tip === 'venit')), cA = sum(ta.filter(t => t.tip === 'cheltuială'));
     const A = alerte();
@@ -377,7 +398,7 @@ const ECRANE = {
     const demo = nrDemo(gasesteDemo());
     let list = [...S.tranzactii];
     if (UI.baniTip !== 'toate') list = list.filter(t => t.tip === UI.baniTip);
-    if (UI.baniAn) list = list.filter(t => (t.data || '').startsWith(UI.baniAn));
+    if (UI.baniAn) list = list.filter(t => anAgr(t) === UI.baniAn);
     if (UI.baniAn && UI.baniLuna) list = list.filter(t => (t.data || '').slice(5, 7) === UI.baniLuna);
     if (UI.baniParcela) list = list.filter(t => (UI.baniParcela === '-' ? !t.parcelaId : t.parcelaId === UI.baniParcela));
     list.sort(byDateDesc);
@@ -389,7 +410,7 @@ const ECRANE = {
       le poți importa din <a href="#" data-tabgo="setari">Parcele și date</a>.</p></div>` : ''}
     <div class="seg">${[['toate', 'Toate'], ['cheltuială', 'Cheltuieli'], ['venit', 'Venituri']].map(([k, l]) => `<button data-seg="${k}" class="${UI.baniTip === k ? 'on' : ''}">${l}</button>`).join('')}</div>
     <div class="filters">
-      <select id="fAnB">${opts(ani, UI.baniAn, 'Toți anii')}</select>
+      <select id="fAnB">${opts(ani.map(a => [a, 'An agricol ' + a]), UI.baniAn, 'Toți anii')}</select>
       ${UI.baniAn ? `<select id="fLuna">${opts(LUNI.map((l, i) => [String(i + 1).padStart(2, '0'), l]), UI.baniLuna, 'Tot anul')}</select>` : ''}
       <select id="fParc">${opts([...S.parcele.map(p => [p.id, p.nume]), ['-', 'General (fără parcelă)']], UI.baniParcela, 'Toate parcelele')}</select>
     </div>
@@ -452,9 +473,9 @@ const ECRANE = {
 
   statistici() {
     const ani = aniCuDate();
-    if (!UI.statAn || !ani.includes(UI.statAn)) UI.statAn = ani.find(a => S.tranzactii.some(t => (t.data || '').startsWith(a))) || ani[0];
+    if (!UI.statAn || !ani.includes(UI.statAn)) UI.statAn = ani.find(a => S.tranzactii.some(t => anAgr(t) === a)) || ani[0];
     const an = UI.statAn, anPrec = String(+an - 1);
-    const T = S.tranzactii.filter(t => (t.data || '').startsWith(an)), TP = S.tranzactii.filter(t => (t.data || '').startsWith(anPrec));
+    const T = S.tranzactii.filter(t => anAgr(t) === an), TP = S.tranzactii.filter(t => anAgr(t) === anPrec);
     const V = sum(T.filter(t => t.tip === 'venit')), C = sum(T.filter(t => t.tip === 'cheltuială'));
     const VP = sum(TP.filter(t => t.tip === 'venit')), CP = sum(TP.filter(t => t.tip === 'cheltuială'));
     const kg = T.filter(t => t.tip === 'venit').reduce((s, t) => s + nr(t.cantitateKg), 0);
@@ -495,7 +516,7 @@ const ECRANE = {
 };
 
 function aniCuDate() {
-  return [...new Set([String(new Date().getFullYear()), ...S.tranzactii.map(t => (t.data || '').slice(0, 4))])].filter(Boolean).sort().reverse();
+  return [...new Set([String(new Date().getFullYear()), ...S.tranzactii.map(t => anAgr(t))])].filter(Boolean).sort().reverse();
 }
 
 function statCultura(c, an) {
@@ -667,6 +688,8 @@ async function stergeDemo() {
   for (const [store, list] of Object.entries(g)) for (const o of list) await remove(store, o.id);
   toast(`${n} înregistrări de probă șterse`); render();
 }
+
+addEventListener('unhandledrejection', e => { if (e.reason?.message === 'an închis') { e.preventDefault(); render(); } });
 
 // ---------- Randare și evenimente ----------
 function render() {

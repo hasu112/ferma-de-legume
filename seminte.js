@@ -21,14 +21,14 @@ const expirata = x => x.valabil && x.valabil < azi();
 const terminata = x => x.terminat || (ramase(x) !== null && ramase(x) <= 0);
 
 ECRANE.seminte = function () {
-  const an = azi().slice(0, 4);
+  const an = anAgricolCurent();
   const toate = [...S.seminte].sort((a, b) => (a.produs || '').localeCompare(b.produs || '') || (a.soi || '').localeCompare(b.soi || ''));
   const list = toate.filter(x => SEM_UI.arata === 'toate' || (SEM_UI.arata === 'stoc') !== terminata(x));
-  const costAn = S.seminte.filter(x => (x.dataCumparare || '').startsWith(an)).reduce((a, x) => a + nr(x.pret), 0);
+  const costAn = S.seminte.filter(x => anAgr(x, 'seminte') === an).reduce((a, x) => a + nr(x.pret), 0);
   return `<h2>Semințe</h2>
   <div class="grid">
     <div class="kpi"><div class="l">Pachete în stoc</div><div class="v">${S.seminte.filter(x => !terminata(x)).length}</div></div>
-    <div class="kpi"><div class="l">Cheltuit pe semințe ${an}</div><div class="v neg">${lei(costAn)}</div></div>
+    <div class="kpi"><div class="l">Semințe pentru anul agricol ${an}</div><div class="v neg">${lei(costAn)}</div></div>
   </div>
   <div class="actions"><button data-sem="nou">+ Semințe cumpărate</button></div>
   <div class="seg">${[['stoc', 'În stoc'], ['gata', 'Terminate'], ['toate', 'Toate']].map(([k, l]) => `<button data-sem-seg="${k}" class="${SEM_UI.arata === k ? 'on' : ''}">${l}</button>`).join('')}</div>
@@ -39,7 +39,7 @@ function rowSamanta(x) {
   const r = ramase(x), g = germSamanta(x), n = loturiDinSamanta(x.id).length;
   return `<div class="row click" data-sem-edit="${x.id}">
     <div class="main"><div class="t">${esc(x.produs)}${x.soi ? ' <span style="font-weight:400">' + esc(x.soi) + '</span>' : ''}</div>
-      <div class="s">${[x.producator, x.lot && 'lot ' + x.lot, x.furnizor && 'de la ' + x.furnizor, x.dataCumparare && 'cumpărat ' + dataRo(x.dataCumparare)].filter(Boolean).map(esc).join(' · ')}</div>
+      <div class="s">${[x.producator, x.lot && 'lot ' + x.lot, x.furnizor && 'de la ' + x.furnizor, x.dataCumparare && 'cumpărat ' + dataRo(x.dataCumparare), anAgr(x, 'seminte') !== (x.dataCumparare || '').slice(0, 4) && 'pentru ' + anAgr(x, 'seminte')].filter(Boolean).map(esc).join(' · ')}</div>
       <div class="s">${x.cantitate !== '' && x.cantitate != null ? num(nr(x.cantitate), 0) + ' ' + esc(x.unitate || '') : ''}${r !== null ? ` · <b>${num(Math.max(r, 0), 0)} rămase</b>` : ''}${n ? ` · ${n} ${n === 1 ? 'lot semănat' : 'loturi semănate'}` : ''}
         ${g !== null ? `<span class="chip ${g < 70 ? 'r' : g < 85 ? 'g' : ''}">germinație ${num(g, 0)}%</span>` : ''}
         ${x.valabil ? `<span class="chip ${expirata(x) ? 'r' : ''}">${expirata(x) ? 'expirate ' : 'valabile până '}${dataRo(x.valabil)}</span>` : ''}</div></div>
@@ -53,10 +53,11 @@ async function editSamanta(x = {}) {
     [{ k: 'producator', label: 'Producător', ph: 'ex. Agrosel' }, { k: 'lot', label: 'Lot / nr. plic', ph: 'de pe plic' }],
     [{ k: 'cantitate', label: 'Cantitate', type: 'number' }, { k: 'unitate', label: 'Unitate', type: 'select', options: UNITATI_SEM }],
     [{ k: 'dataCumparare', label: 'Data cumpărării', type: 'date', req: true }, { k: 'pret', label: 'Preț de achiziție (lei)', type: 'number' }],
+    { k: 'anAgricol', label: 'Pentru anul agricol', type: 'select', options: aniCulturi() },
     [{ k: 'furnizor', label: 'De unde', ph: 'ex. magazin, online' }, { k: 'valabil', label: 'Valabile până la', type: 'date' }],
     { k: 'terminat', label: 'Stare', type: 'select', options: [['', 'În stoc'], ['da', 'Terminate / aruncate']] },
     { k: 'note', label: 'Note', type: 'textarea' },
-  ], { dataCumparare: azi(), unitate: 'semințe', ...x }, { sterge: !!x.id, inca: !x.id });
+  ], { dataCumparare: azi(), unitate: 'semințe', ...x, anAgricol: x.id ? anAgr(x, 'seminte') : (x.anAgricol || anAgricolCurent()) }, { sterge: !!x.id, inca: !x.id });
   if (!res) return;
   const legata = x.id && S.tranzactii.find(t => t.semintaId === x.id);
   if (res._sterge) {
@@ -67,11 +68,11 @@ async function editSamanta(x = {}) {
   const inca = res._inca; delete res._inca;
   const salvat = await save('seminte', { ...x, ...res });
   // Prețul intră automat la cheltuieli (Semințe și răsaduri). Se actualizează sau se șterge împreună cu semințele.
-  if (nr(res.pret) > 0) await save('tranzactii', { ...(legata || {}), tip: 'cheltuială', semintaId: salvat.id, data: res.dataCumparare, suma: nr(res.pret),
+  if (nr(res.pret) > 0) await save('tranzactii', { ...(legata || {}), tip: 'cheltuială', semintaId: salvat.id, data: res.dataCumparare, anAgricol: res.anAgricol, suma: nr(res.pret),
     categorie: 'Semințe și răsaduri', produs: res.produs, parcelaId: legata?.parcelaId || '', descriere: 'Semințe ' + [res.produs, res.soi, res.producator].filter(Boolean).join(' ') });
   else if (legata) await remove('tranzactii', legata.id);
   toast(nr(res.pret) > 0 ? 'Salvat · trecut la cheltuieli' : 'Salvat'); render();
-  if (inca) editSamanta({ dataCumparare: res.dataCumparare, furnizor: res.furnizor, unitate: res.unitate });
+  if (inca) editSamanta({ dataCumparare: res.dataCumparare, anAgricol: res.anAgricol, furnizor: res.furnizor, unitate: res.unitate });
 }
 
 $('#view').addEventListener('click', e => {
