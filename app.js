@@ -2,7 +2,7 @@
 /* Ferma de legume — aplicație PWA, datele stau în IndexedDB pe dispozitiv. */
 
 // ---------- Constante ----------
-const CAT_CHELT = ['Semințe și răsaduri', 'Alveole, ghivece, pahare', 'Substrat, turbă, perlit', 'Material săditor (pomi, stoloni)', 'Îngrășăminte', 'Tratamente fitosanitare',
+const CAT_CHELT = ['Semințe și răsaduri', 'Alveole, ghivece, pahare', 'Substrat, turbă, perlit', 'Îngrășăminte', 'Pesticide (tratamente fitosanitare)', 'Material săditor (pomi, stoloni)',
   'Irigații și apă', 'Folie și structură solar', 'Încălzire', 'Combustibil', 'Manoperă', 'Utilaje și reparații', 'Ambalaje',
   'Transport', 'Chirie teren', 'Energie electrică', 'Taxe și impozite', 'Altele'];
 const CAT_VENIT = ['Vânzare piață', 'Vânzare angro', 'Vânzare la poartă', 'Vânzare magazine', 'Subvenții (APIA)', 'Altele'];
@@ -238,7 +238,7 @@ async function editLucrare(l = {}) {
   toast('Salvat'); render();
 }
 function categoriePentru(tip) {
-  return ({ 'Fertilizat': 'Îngrășăminte', 'Tratament fitosanitar': 'Tratamente fitosanitare', 'Irigat': 'Irigații și apă',
+  return ({ 'Fertilizat': 'Îngrășăminte', 'Tratament fitosanitar': 'Pesticide (tratamente fitosanitare)', 'Irigat': 'Irigații și apă',
     'Semănat': 'Semințe și răsaduri', 'Plantat răsaduri': 'Semințe și răsaduri', 'Arat / discuit': 'Combustibil' })[tip] || 'Manoperă';
 }
 
@@ -658,7 +658,7 @@ async function parceleImplicite() {
 const DEMO_CULTURI = ['Roșii|Inimă de bou', 'Ardei gras|Kaptur', 'Castraveți|Cornichon'];
 const DEMO_TRANZ = ['cheltuială|Semințe și răsaduri|1350|900 răsaduri altoite', 'cheltuială|Îngrășăminte|620|Gunoi de grajd + NPK',
   'cheltuială|Semințe și răsaduri|800|Răsaduri ardei', 'cheltuială|Semințe și răsaduri|240|Semințe', 'cheltuială|Irigații și apă|950|Bandă picurare',
-  'cheltuială|Tratamente fitosanitare|310|Fungicid', 'cheltuială|Manoperă|1200|Zilieri iunie', 'cheltuială|Ambalaje|280|Lăzi',
+  'cheltuială|Pesticide (tratamente fitosanitare)|310|Fungicid', 'cheltuială|Manoperă|1200|Zilieri iunie', 'cheltuială|Ambalaje|280|Lăzi',
   'cheltuială|Combustibil|420|Motorină', 'cheltuială|Manoperă|1500|Zilieri august', 'venit|Vânzare piață|1800|Castraveți',
   'venit|Vânzare piață|3200|Roșii', 'venit|Vânzare angro|4100|Roșii la depozit', 'venit|Vânzare piață|2600|Ardei',
   'venit|Vânzare angro|3000|Ardei', 'venit|Vânzare la poartă|1450|Roșii'];
@@ -775,6 +775,9 @@ addEventListener('appinstalled', () => toast('Aplicația a fost instalată'));
     $('#view').innerHTML = `<div class="card"><h2>Baza de date nu poate fi deschisă</h2><p>${esc(e.message || e)}</p><p>Verifică dacă browserul nu e în modul privat.</p></div>`;
     return;
   }
+  // categoria veche „Tratamente fitosanitare” se numește acum „Pesticide (tratamente fitosanitare)”
+  faraBlocareAn = true;
+  try { for (const t of S.tranzactii.filter(t => t.categorie === 'Tratamente fitosanitare')) await save('tranzactii', { ...t, categorie: 'Pesticide (tratamente fitosanitare)' }); } finally { faraBlocareAn = false; }
   render();
   document.dispatchEvent(new Event('ferma-gata'));
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
