@@ -1,6 +1,6 @@
 // Service worker: aplicația funcționează și fără internet.
-const CACHE = 'ferma-v8';
-const FILES = ['./', 'index.html', 'style.css', 'app.js', 'rasaduri.js', 'sync.js', 'config.js', 'vendor/supabase.js', 'manifest.webmanifest',
+const CACHE = 'ferma-v9';
+const FILES = ['./', 'index.html', 'style.css', 'app.js', 'rasaduri.js', 'seminte.js', 'sync.js', 'config.js', 'vendor/supabase.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png'];
 
 self.addEventListener('install', e => {

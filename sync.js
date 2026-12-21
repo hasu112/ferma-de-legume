@@ -3,7 +3,7 @@
    Datele stau întâi în baza de date locală (merge fără internet), apoi se trimit în Supabase.
    Fiecare schimbare intră într-o „coadă” locală care se golește când există internet. */
 
-const SYNC_STORES = ['parcele', 'culturi', 'tranzactii', 'lucrari', 'remindere', 'rasaduri', 'senzori'];
+const SYNC_STORES = ['parcele', 'culturi', 'tranzactii', 'lucrari', 'remindere', 'rasaduri', 'senzori', 'seminte'];
 const SY = { sb: null, user: null, ruleaza: false, eroare: '', inAsteptare: 0, timer: null, mesaj: '' };
 const configurat = () => typeof SUPABASE_URL === 'string' && /^(https:\/\/|http:\/\/localhost)/.test(SUPABASE_URL) && typeof SUPABASE_KEY === 'string' && SUPABASE_KEY.length > 20;
 

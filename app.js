@@ -13,14 +13,14 @@ const PARCELE_IMPLICITE = [['Solar 1', 'Solar'], ['Solar 2', 'Solar'], ['Solar 3
 const TIP_LUCR = ['Arat / discuit', 'Semănat', 'Plantat răsaduri', 'Irigat', 'Fertilizat', 'Tratament fitosanitar',
   'Prășit / erbicidat', 'Palisat / copilit', 'Recoltat', 'Altele'];
 const LUNI = ['ian', 'feb', 'mar', 'apr', 'mai', 'iun', 'iul', 'aug', 'sep', 'oct', 'noi', 'dec'];
-const STORES = ['parcele', 'culturi', 'tranzactii', 'lucrari', 'remindere', 'setari', 'rasaduri', 'senzori'];
+const STORES = ['parcele', 'culturi', 'tranzactii', 'lucrari', 'remindere', 'setari', 'rasaduri', 'senzori', 'seminte'];
 
 // ---------- Baza de date (IndexedDB) ----------
 const DB = {
   db: null,
   open() {
     return new Promise((res, rej) => {
-      const r = indexedDB.open('ferma-de-legume', 4);
+      const r = indexedDB.open('ferma-de-legume', 5);
       r.onupgradeneeded = () => {
         const d = r.result;
         for (const s of [...STORES, 'coada', 'poze']) if (!d.objectStoreNames.contains(s)) d.createObjectStore(s, { keyPath: 'id' });
@@ -44,7 +44,7 @@ const DB = {
 };
 
 // Starea în memorie (copie a bazei de date)
-const S = { parcele: [], culturi: [], tranzactii: [], lucrari: [], remindere: [], setari: {}, rasaduri: [], senzori: [] };
+const S = { parcele: [], culturi: [], tranzactii: [], lucrari: [], remindere: [], setari: {}, rasaduri: [], senzori: [], seminte: [] };
 let tab = 'bani';
 // Apelată la fiecare salvare/ștergere; sync.js o înlocuiește ca să trimită schimbările în Supabase.
 let laSchimbare = () => {};

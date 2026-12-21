@@ -150,17 +150,29 @@ async function importSenzori(file) {
 }
 
 // ---------- Loturi ----------
+function seminteOpts(sel) {
+  const l = S.seminte.filter(x => x.id === sel || !terminata(x)).sort((a, b) => numeSamanta(a).localeCompare(numeSamanta(b)))
+    .map(x => [x.id, numeSamanta(x) + (ramase(x) !== null ? ` (${num(Math.max(ramase(x), 0), 0)} rămase)` : '')]);
+  return opts(l, sel || '', S.seminte.length ? '— nu le-am trecut la Semințe —' : '— adaugă-le întâi în tab-ul Semințe —');
+}
 async function editRasad(r = {}) {
   const res = await formular(r.id ? 'Modifică lotul' : 'Lot nou semănat', [
     [{ k: 'produs', label: 'Legumă', req: true, ph: 'ex. Roșii', list: PRODUSE }, { k: 'soi', label: 'Soi', ph: 'ex. Inimă de bou' }],
-    [{ k: 'producator', label: 'Producător semințe', ph: 'ex. Agrosel' }, { k: 'lotSeminte', label: 'Lot / nr. plic', ph: 'de pe plic' }],
+    { k: 'seminteId', label: 'Din ce semințe (tab Semințe)', type: 'select', html: seminteOpts(r.seminteId) },
     [{ k: 'dataSemanat', label: 'Data semănării', type: 'date', req: true }, { k: 'nrSemanate', label: 'Semințe semănate', type: 'number', req: true }],
     [{ k: 'dataRasarire', label: 'Data răsăririi', type: 'date' }, { k: 'nrRasarite', label: 'Semințe răsărite', type: 'number' }],
     [{ k: 'substrat', label: 'Substrat', type: 'select', options: SUBSTRATURI }, { k: 'tavi', label: 'Tăvi / alveole', ph: 'ex. 4 tăvi × 104' }],
     [{ k: 'locatie', label: 'Unde stau', ph: 'ex. Solar 1, răsadniță' }, { k: 'stare', label: 'Stare', type: 'select', options: STARE_RASAD }],
-    { k: 'costSeminte', label: 'Cost semințe și turbă (lei, opțional)', type: 'number' },
+    { k: 'costSeminte', label: 'Alte costuri ale lotului: turbă, tăvi (lei, opțional)', type: 'number' },
     { k: 'note', label: 'Note', type: 'textarea' },
-  ], { dataSemanat: azi(), substrat: SUBSTRATURI[0], stare: 'în creștere', ...r }, { sterge: !!r.id });
+  ], { dataSemanat: azi(), substrat: SUBSTRATURI[0], stare: 'în creștere', ...r }, {
+    sterge: !!r.id,
+    onChange: (form, v) => { // alegi semințele: completăm leguma și soiul
+      const x = saminta(v.seminteId); if (!x) return;
+      if (!form.elements.produs.value) form.elements.produs.value = x.produs || '';
+      if (!form.elements.soi.value) form.elements.soi.value = x.soi || '';
+    }
+  });
   if (!res) return r.id && detaliuRasad(r.id);
   const legata = S.tranzactii.find(t => t.rasadId && t.rasadId === r.id);
   if (res._sterge) {
@@ -168,10 +180,13 @@ async function editRasad(r = {}) {
     await stergePozeCloud((r.poze || []).map(p => p.id));
     toast('Șters'); return render();
   }
+  // produsul și soiul se iau din semințele alese, dacă nu sunt completate
+  const sm = saminta(res.seminteId);
+  if (sm && !res.soi) res.soi = sm.soi || '';
   if (nr(res.nrRasarite) > nr(res.nrSemanate)) { alert('Răsărite nu pot fi mai multe decât semănate.'); return editRasad({ ...r, ...res }); }
   const salvat = await save('rasaduri', { jurnal: [], poze: [], ...r, ...res });
   // Costul semințelor intră și la cheltuieli (categoria Semințe și răsaduri)
-  if (nr(res.costSeminte) > 0) await save('tranzactii', { ...(legata || {}), tip: 'cheltuială', rasadId: salvat.id, data: res.dataSemanat, suma: nr(res.costSeminte), categorie: 'Semințe și răsaduri', produs: res.produs, parcelaId: legata?.parcelaId || '', descriere: 'Răsaduri ' + res.produs + (res.soi ? ' ' + res.soi : '') });
+  if (nr(res.costSeminte) > 0) await save('tranzactii', { ...(legata || {}), tip: 'cheltuială', rasadId: salvat.id, data: res.dataSemanat, suma: nr(res.costSeminte), categorie: 'Semințe și răsaduri', produs: res.produs, parcelaId: legata?.parcelaId || '', descriere: 'Turbă, tăvi pentru răsaduri ' + res.produs + (res.soi ? ' ' + res.soi : '') });
   else if (legata) await remove('tranzactii', legata.id);
   toast('Salvat'); render(); detaliuRasad(salvat.id);
 }
@@ -309,7 +324,7 @@ function detaliuRasad(id) {
   const jur = [...(r.jurnal || [])].sort(byDateDesc);
   const dlg = $('#dlg'), form = $('#dlgForm');
   form.innerHTML = `<h2>${esc(r.produs)} ${esc(r.soi || '')}</h2>
-    <div class="s" style="color:var(--gri)">${[r.producator, r.lotSeminte && 'lot ' + r.lotSeminte, r.substrat, r.tavi, r.locatie].filter(Boolean).map(esc).join(' · ')}</div>
+    <div class="s" style="color:var(--gri)">${[saminta(r.seminteId) ? '🫘 ' + numeSamanta(saminta(r.seminteId)) : [r.producator, r.lotSeminte && 'lot ' + r.lotSeminte].filter(Boolean).join(' · '), r.substrat, r.tavi, r.locatie].filter(Boolean).map(esc).join(' · ')}</div>
     <div class="grid" style="margin-top:12px">
       <div class="kpi" style="background:var(--fond)"><div class="l">Semănat</div><div class="v" style="font-size:18px">${dataRo(r.dataSemanat)}</div><div class="l">acum ${diffDays(azi(), r.dataSemanat)} zile</div></div>
       <div class="kpi" style="background:var(--fond)"><div class="l">Răsărite</div><div class="v" style="font-size:18px">${r.nrRasarite !== '' && r.nrRasarite != null ? num(nr(r.nrRasarite), 0) : '–'} / ${num(nr(r.nrSemanate), 0)}</div><div class="l">${g !== null ? 'germinație ' + num(g, 0) + '%' : 'necompletat'}${zileRas !== null ? ' · în ' + zileRas + ' zile' : ''}</div></div>
