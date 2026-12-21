@@ -2,7 +2,7 @@
 /* Ferma de legume — aplicație PWA, datele stau în IndexedDB pe dispozitiv. */
 
 // ---------- Constante ----------
-const CAT_CHELT = ['Semințe și răsaduri', 'Alveole, ghivece, pahare', 'Material săditor (pomi, stoloni)', 'Îngrășăminte', 'Tratamente fitosanitare',
+const CAT_CHELT = ['Semințe și răsaduri', 'Alveole, ghivece, pahare', 'Substrat, turbă, perlit', 'Material săditor (pomi, stoloni)', 'Îngrășăminte', 'Tratamente fitosanitare',
   'Irigații și apă', 'Folie și structură solar', 'Încălzire', 'Combustibil', 'Manoperă', 'Utilaje și reparații', 'Ambalaje',
   'Transport', 'Chirie teren', 'Energie electrică', 'Taxe și impozite', 'Altele'];
 const CAT_VENIT = ['Vânzare piață', 'Vânzare angro', 'Vânzare la poartă', 'Vânzare magazine', 'Subvenții (APIA)', 'Altele'];
