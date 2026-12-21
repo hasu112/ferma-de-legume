@@ -58,7 +58,7 @@ ECRANE.sezon = function () {
     <div class="actions" style="margin-top:8px"><button class="sec" data-cu="redeschide">Redeschide anul ${an}</button></div></div>` : ''}
   ${anInchis(an) ? `<div class="card" style="border:2px solid var(--verde)"><b>🔒 Anul ${an} este închis.</b> Poți vedea tot, dar nu mai poți adăuga sau modifica nimic în ${an}.
     <div class="actions" style="margin-top:8px"><button class="sec" data-cu="redeschide">Redeschide anul ${an}</button></div></div>` : ''}
-  <div class="actions"><button class="sec" data-cu="an-nou">📅 Deschide anul agricol ${+ani[0] + 1}</button>${anInchis(an) ? '' : '<button data-cu="nou">+ Înființează cultura</button>'}${S.culturi.some(c => anCultura(c) === String(+an - 1)) ? `<button class="sec" data-cu="copiaza">Copiază culturile din ${+an - 1}</button>` : ''}</div>
+  <div class="actions">${anInchis(an) ? '' : '<button data-cu="nou">+ Înființează cultura</button>'}${S.culturi.some(c => anCultura(c) === String(+an - 1)) ? `<button class="sec" data-cu="copiaza">Copiază culturile din ${+an - 1}</button>` : ''}</div>
   ${deReparat().length ? `<div class="card" style="border:2px solid var(--rosu)"><b>Datele unor înregistrări au fost schimbate din 2025 în 2026.</b> Le pun înapoi cu data reală, socotite la anul agricol 2026.
     <div class="actions" style="margin-top:8px"><button data-cu="repara">Pune înapoi datele reale</button><button class="sec" data-cu="nu-repara">Nu e cazul</button></div></div>` : ''}
   ${!anInchis(an) && deAtribuit(String(+an - 1)).length ? `<div class="card">Ai ${deAtribuit(String(+an - 1)).length} înregistrări din ${+an - 1}. Ce ai cumpărat sau făcut atunci pentru sezonul ${an} poți trece la anul agricol ${an}, fără să schimbi datele.
@@ -82,7 +82,9 @@ ECRANE.sezon = function () {
     ${st.sort((a, b) => b[1].profit - a[1].profit).map(([c, x]) => `<tr><td>${esc(c.nume)} ${esc(c.soi || '')}</td><td class="n ${x.profit >= 0 ? 'pos' : 'neg'}">${lei(x.profit)}</td>
       <td class="n">${x.m2 ? num(x.profit / x.m2, 1) : '–'}</td><td class="n">${x.kg ? num(x.kg, 0) : '–'}</td><td class="n">${x.m2 && x.kg ? num(x.kg / x.m2, 1) : '–'}</td><td class="n">${x.kg ? lei(x.ch / x.kg) : '–'}</td></tr>`).join('')}
   </table></div></div>` : ''}
-  ${!anInchis(an) && an <= azi().slice(0, 4) ? `<div class="actions" style="margin-top:16px"><button class="sec" data-cu="inchide">🔒 Închide anul ${an}</button></div>` : ''}`;
+  <div class="actions" style="margin-top:24px;padding-top:12px;border-top:1px solid var(--linie)">
+    <button class="sec" data-cu="an-nou">📅 Deschide anul agricol ${+ani[0] + 1}</button>
+    ${!anInchis(an) && an <= azi().slice(0, 4) ? `<button class="sec" data-cu="inchide">🔒 Închide anul ${an}</button>` : ''}</div>`;
 };
 
 /** Fișa culturii: statistici + tot ce ține de ea în anul respectiv. */
