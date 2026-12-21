@@ -45,6 +45,8 @@ ECRANE.sezon = function () {
   return `<h2>Culturi</h2>
   <div class="filters"><select id="fAnCult">${opts(ani, an)}</select></div>
   <div class="actions"><button data-cu="nou">+ Înființează cultura</button>${S.culturi.some(c => anCultura(c) === String(+an - 1)) ? `<button class="sec" data-cu="copiaza">Copiază culturile din ${+an - 1}</button>` : ''}</div>
+  ${deMutat(String(+an - 1)).length ? `<div class="card">Ai ${deMutat(String(+an - 1)).length} înregistrări cu data din ${+an - 1}. Dacă unele sunt de fapt din ${an}:
+    <div class="actions" style="margin-top:8px"><button class="sec" data-cu="muta">Mută din ${+an - 1} în ${an}</button></div></div>` : ''}
   ${cs.length && potrivireCulturi(an).length ? `<div class="card"><b>${potrivireCulturi(an).length} înregistrări din ${an}</b> (bani, loturi de răsaduri) nu sunt legate de nicio cultură, dar se potrivesc după legumă și parcelă.
     <div class="actions" style="margin-top:8px"><button data-cu="leaga">Leagă-le de culturi</button></div></div>` : ''}
   ${cs.length ? `<div class="grid">
@@ -143,6 +145,64 @@ async function leagaAutomat(an) {
   toast(`${g.length} înregistrări legate`); render();
 }
 
+// ---------- Mutare înregistrări dintr-un an în altul (ex. trecute din greșeală pe 2025) ----------
+const anNou = (d, din, spre) => {
+  if (!d || !d.startsWith(din)) return d;
+  const r = spre + d.slice(4);
+  return r.endsWith('-02-29') && +spre % 4 ? spre + '-02-28' : r;
+};
+function deMutat(din) {
+  const e = d => (d || '').startsWith(din);
+  return [
+    ...S.culturi.filter(c => anCultura(c) === din).map(o => ['culturi', o, '🌿 Cultură', `${o.nume} ${o.soi || ''} · ${numeParcela(o.parcelaId)}`]),
+    ...S.seminte.filter(o => e(o.dataCumparare)).map(o => ['seminte', o, '🫘 Semințe', `${dataRo(o.dataCumparare)} · ${o.produs} ${o.soi || ''}${nr(o.pret) ? ' · ' + lei(nr(o.pret)) : ''}`]),
+    ...S.rasaduri.filter(o => e(o.dataSemanat)).map(o => ['rasaduri', o, '🌱 Răsaduri', `${dataRo(o.dataSemanat)} · ${o.produs} ${o.soi || ''}`]),
+    ...S.tranzactii.filter(o => e(o.data) && !o.semintaId && !o.rasadId && !o.lucrareId).sort(byDateDesc).map(o => ['tranzactii', o, o.tip === 'venit' ? '💰 Venit' : '💸 Cheltuială', `${dataRo(o.data)} · ${o.categorie}${o.descriere ? ' – ' + o.descriere : ''} · ${lei(nr(o.suma))}`]),
+    ...S.lucrari.filter(o => e(o.data)).map(o => ['lucrari', o, '🛠 Lucrare', `${dataRo(o.data)} · ${o.tip}`]),
+  ];
+}
+function mutaAnDialog(din, spre) {
+  const l = deMutat(din); if (!l.length) return toast(`Nu sunt înregistrări în ${din}`);
+  const dlg = $('#dlg'), form = $('#dlgForm');
+  form.innerHTML = `<h2>Mută din ${din} în ${spre}</h2>
+    <p class="s" style="color:var(--gri)">Bifează ce e de fapt din ${spre}. Se schimbă doar anul: ziua și luna rămân. Cheltuielile legate (prețul semințelor, costul loturilor și al lucrărilor) se mută împreună cu ele.</p>
+    <div class="actions"><button type="button" class="mini sec" data-a="tot">Bifează tot</button><button type="button" class="mini sec" data-a="nimic">Debifează tot</button></div>
+    <div style="max-height:50vh;overflow:auto">${l.map(([st, o, tip, txt], i) => `<label class="row" style="gap:10px;cursor:pointer"><input type="checkbox" data-i="${i}" checked style="width:20px;height:20px;flex:none">
+      <div class="main"><div class="t" style="font-size:13px">${tip}</div><div class="s">${esc(txt)}</div></div></label>`).join('')}</div>
+    <div class="dlg-actions"><button type="button" class="sec" data-a="close">Renunță</button><button type="button" data-a="muta">Mută bifatele</button></div>`;
+  form.onsubmit = e => e.preventDefault(); form.oninput = null; form.onchange = null; dlg.onclose = null;
+  form.onclick = async e => {
+    const a = e.target.dataset.a; if (!a) return;
+    const boxes = [...form.querySelectorAll('[data-i]')];
+    if (a === 'tot' || a === 'nimic') return boxes.forEach(b => b.checked = a === 'tot');
+    if (a === 'close') return dlg.close();
+    const alese = boxes.filter(b => b.checked).map(b => l[+b.dataset.i]);
+    if (!alese.length) return;
+    if (!confirm(`Mut ${alese.length} înregistrări din ${din} în ${spre}?`)) return;
+    dlg.close();
+    const n = await mutaAn(alese, din, spre);
+    await setare('culturiAn', spre); toast(`${n} înregistrări mutate în ${spre}`); render();
+  };
+  dlg.showModal();
+}
+async function mutaAn(alese, din, spre) {
+  const m = d => anNou(d, din, spre); let n = 0;
+  const legate = async (camp, id) => { for (const t of S.tranzactii.filter(t => t[camp] === id && (t.data || '').startsWith(din))) { await save('tranzactii', { ...t, data: m(t.data) }); n++; } };
+  for (const [st, o] of alese) {
+    if (st === 'culturi') await save('culturi', { ...o, an: spre, dataPlantare: m(o.dataPlantare), dataRecolta: m(o.dataRecolta) });
+    if (st === 'seminte') { await save('seminte', { ...o, dataCumparare: m(o.dataCumparare) }); await legate('semintaId', o.id); }
+    if (st === 'rasaduri') {
+      await save('rasaduri', { ...o, dataSemanat: m(o.dataSemanat), dataRasarire: m(o.dataRasarire),
+        jurnal: (o.jurnal || []).map(j => ({ ...j, data: m(j.data) })), poze: (o.poze || []).map(p => ({ ...p, data: m(p.data) })) });
+      await legate('rasadId', o.id);
+    }
+    if (st === 'tranzactii') await save('tranzactii', { ...o, data: m(o.data) });
+    if (st === 'lucrari') { await save('lucrari', { ...o, data: m(o.data) }); await legate('lucrareId', o.id); }
+    n++;
+  }
+  return n;
+}
+
 /** Culturile anului trecut, refăcute pentru anul ales (fără bani și lucrări). */
 async function copiazaCulturi(an) {
   const vechi = S.culturi.filter(c => anCultura(c) === String(+an - 1));
@@ -158,6 +218,7 @@ $('#view').addEventListener('click', e => {
     const ultima = [...S.culturi].sort((a, b) => (b.modificat || '').localeCompare(a.modificat || ''))[0];
     if (ultima && anCultura(ultima) !== anCulturiAles()) { await setare('culturiAn', anCultura(ultima)); render(); }
   });
+  if (el.dataset.cu === 'muta') mutaAnDialog(String(+anCulturiAles() - 1), anCulturiAles());
   if (el.dataset.cu === 'leaga') leagaAutomat(anCulturiAles());
   if (el.dataset.cu === 'copiaza') copiazaCulturi(anCulturiAles());
 });
