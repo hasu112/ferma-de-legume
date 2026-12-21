@@ -2,7 +2,7 @@
 /* Ferma de legume — aplicație PWA, datele stau în IndexedDB pe dispozitiv. */
 
 // ---------- Constante ----------
-const CAT_CHELT = ['Semințe și răsaduri', 'Material săditor (pomi, stoloni)', 'Îngrășăminte', 'Tratamente fitosanitare',
+const CAT_CHELT = ['Semințe și răsaduri', 'Alveole, ghivece, pahare', 'Material săditor (pomi, stoloni)', 'Îngrășăminte', 'Tratamente fitosanitare',
   'Irigații și apă', 'Folie și structură solar', 'Încălzire', 'Combustibil', 'Manoperă', 'Utilaje și reparații', 'Ambalaje',
   'Transport', 'Chirie teren', 'Energie electrică', 'Taxe și impozite', 'Altele'];
 const CAT_VENIT = ['Vânzare piață', 'Vânzare angro', 'Vânzare la poartă', 'Vânzare magazine', 'Subvenții (APIA)', 'Altele'];
@@ -396,6 +396,7 @@ const ECRANE = {
   bani() {
     const ani = aniCuDate();
     const demo = nrDemo(gasesteDemo());
+    const altele = S.tranzactii.filter(t => t.tip === 'cheltuială' && t.categorie === 'Altele' && !anInchis(anAgr(t))).length;
     let list = [...S.tranzactii];
     if (UI.baniTip !== 'toate') list = list.filter(t => t.tip === UI.baniTip);
     if (UI.baniAn) list = list.filter(t => anAgr(t) === UI.baniAn);
@@ -405,6 +406,8 @@ const ECRANE = {
     const v = sum(list.filter(t => t.tip === 'venit')), c = sum(list.filter(t => t.tip === 'cheltuială'));
     const gol = !S.tranzactii.length;
     return `
+    ${altele && !cfg('alteleMutat', false) ? `<div class="card">Ai ${altele} cheltuieli la „Altele”. Am adăugat categoria <b>Alveole, ghivece, pahare</b>.
+      <div class="actions" style="margin-top:8px"><button data-act="muta-altele">Mută-le la Alveole, ghivece, pahare</button><button class="sec" data-act="altele-nu">Lasă așa</button></div></div>` : ''}
     ${demo ? `<div class="card"><h2>Date de probă</h2><p>Am găsit ${demo} înregistrări de probă (exemplele cu roșii, ardei și castraveți). Datele tale reale nu se ating.</p><div class="actions"><button data-act="sterge-demo">Șterge datele de probă</button></div></div>` : ''}
     ${gol ? `<div class="card"><h2>Bun venit! 👋</h2><p>Adaugă cheltuielile și veniturile de anul trecut cu butoanele de mai jos. Dacă le ai deja într-un tabel Excel,
       le poți importa din <a href="#" data-tabgo="setari">Parcele și date</a>.</p></div>` : ''}
@@ -721,6 +724,15 @@ $('#view').addEventListener('click', async e => {
     case 'parcela': return editParcela();
     case 'cultura': return editCultura();
     case 'sterge-demo': return stergeDemo();
+    case 'altele-nu': await setare('alteleMutat', true); return render();
+    case 'muta-altele': {
+      const l = S.tranzactii.filter(t => t.tip === 'cheltuială' && t.categorie === 'Altele' && !anInchis(anAgr(t))).sort(byDateDesc)
+        .map(t => ['tranzactii', t, '💸 Altele', `${dataRo(t.data)}${t.descriere ? ' · ' + t.descriere : ''}${t.produs ? ' · ' + t.produs : ''} · ${lei(nr(t.suma))}`]);
+      return dialogBife('Mută la „Alveole, ghivece, pahare”', 'Bifează cheltuielile care sunt alveole, ghivece sau pahare. Datele și sumele rămân la fel.', l, 'Mută bifatele', async alese => {
+        for (const [, t] of alese) await save('tranzactii', { ...t, categorie: 'Alveole, ghivece, pahare' });
+        await setare('alteleMutat', true); toast(`${alese.length} cheltuieli mutate`);
+      });
+    }
     case 'export': return exportJSON();
     case 'csv': return exportCSV();
     case 'import': return $('#fileImport').click();
