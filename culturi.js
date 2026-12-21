@@ -55,13 +55,13 @@ ECRANE.sezon = function () {
   return `<h2>Culturi</h2>
   <div class="filters"><select id="fAnCult">${opts(ani, an)}</select></div>
   ${!anInchis(an) && !anVizibil(an) ? `<div class="card" style="border:2px solid var(--verde)"><b>🗄 Anul ${an} e arhivat:</b> nu mai apare în Bani, Semințe și Răsaduri, doar în Statistici și aici.
-    <div class="actions" style="margin-top:8px"><button class="sec" data-cu="redeschide">Redeschide anul ${an}</button></div></div>` : ''}
+    ${eAdmin() ? `<div class="actions" style="margin-top:8px"><button class="sec" data-cu="redeschide">Redeschide anul ${an}</button></div>` : ''}</div>` : ''}
   ${anInchis(an) ? `<div class="card" style="border:2px solid var(--verde)"><b>🔒 Anul ${an} este închis.</b> Poți vedea tot, dar nu mai poți adăuga sau modifica nimic în ${an}.
-    <div class="actions" style="margin-top:8px"><button class="sec" data-cu="redeschide">Redeschide anul ${an}</button></div></div>` : ''}
+    ${eAdmin() ? `<div class="actions" style="margin-top:8px"><button class="sec" data-cu="redeschide">Redeschide anul ${an}</button></div>` : ''}</div>` : ''}
   <div class="actions">${anInchis(an) ? '' : '<button data-cu="nou">+ Înființează cultura</button>'}${S.culturi.some(c => anCultura(c) === String(+an - 1)) ? `<button class="sec" data-cu="copiaza">Copiază culturile din ${+an - 1}</button>` : ''}</div>
-  ${deReparat().length ? `<div class="card" style="border:2px solid var(--rosu)"><b>Datele unor înregistrări au fost schimbate din 2025 în 2026.</b> Le pun înapoi cu data reală, socotite la anul agricol 2026.
+  ${eAdmin() && deReparat().length ? `<div class="card" style="border:2px solid var(--rosu)"><b>Datele unor înregistrări au fost schimbate din 2025 în 2026.</b> Le pun înapoi cu data reală, socotite la anul agricol 2026.
     <div class="actions" style="margin-top:8px"><button data-cu="repara">Pune înapoi datele reale</button><button class="sec" data-cu="nu-repara">Nu e cazul</button></div></div>` : ''}
-  ${!anInchis(an) && deAtribuit(String(+an - 1)).length ? `<div class="card">Ai ${deAtribuit(String(+an - 1)).length} înregistrări din ${+an - 1}. Ce ai cumpărat sau făcut atunci pentru sezonul ${an} poți trece la anul agricol ${an}, fără să schimbi datele.
+  ${eAdmin() && !anInchis(an) && deAtribuit(String(+an - 1)).length ? `<div class="card">Ai ${deAtribuit(String(+an - 1)).length} înregistrări din ${+an - 1}. Ce ai cumpărat sau făcut atunci pentru sezonul ${an} poți trece la anul agricol ${an}, fără să schimbi datele.
     <div class="actions" style="margin-top:8px"><button class="sec" data-cu="muta">Trece la anul agricol ${an}</button></div></div>` : ''}
   ${!anInchis(an) && cs.length && potrivireCulturi(an).length ? `<div class="card"><b>${potrivireCulturi(an).length} înregistrări din ${an}</b> (bani, loturi de răsaduri) nu sunt legate de nicio cultură, dar se potrivesc după legumă și parcelă.
     <div class="actions" style="margin-top:8px"><button data-cu="leaga">Leagă-le de culturi</button></div></div>` : ''}
@@ -82,9 +82,9 @@ ECRANE.sezon = function () {
     ${st.sort((a, b) => b[1].profit - a[1].profit).map(([c, x]) => `<tr><td>${esc(c.nume)} ${esc(c.soi || '')}</td><td class="n ${x.profit >= 0 ? 'pos' : 'neg'}">${lei(x.profit)}</td>
       <td class="n">${x.m2 ? num(x.profit / x.m2, 1) : '–'}</td><td class="n">${x.kg ? num(x.kg, 0) : '–'}</td><td class="n">${x.m2 && x.kg ? num(x.kg / x.m2, 1) : '–'}</td><td class="n">${x.kg ? lei(x.ch / x.kg) : '–'}</td></tr>`).join('')}
   </table></div></div>` : ''}
-  <div class="actions" style="margin-top:24px;padding-top:12px;border-top:1px solid var(--linie)">
+  ${!eAdmin() ? `<div class="s" style="color:var(--gri);margin-top:24px">Doar adminul fermei deschide și închide anii agricoli.</div>` : `<div class="actions" style="margin-top:24px;padding-top:12px;border-top:1px solid var(--linie)">
     <button class="sec" data-cu="an-nou">📅 Deschide anul agricol ${+ani[0] + 1}</button>
-    ${!anInchis(an) && an <= azi().slice(0, 4) ? `<button class="sec" data-cu="inchide">🔒 Închide anul ${an}</button>` : ''}</div>`;
+    ${!anInchis(an) && an <= azi().slice(0, 4) ? `<button class="sec" data-cu="inchide">🔒 Închide anul ${an}</button>` : ''}</div>`}`;
 };
 
 /** Fișa culturii: statistici + tot ce ține de ea în anul respectiv. */
@@ -271,6 +271,7 @@ async function copiazaCulturi(an) {
 
 $('#view').addEventListener('click', e => {
   const el = e.target.closest('[data-cu]'); if (!el) return;
+  if (['an-nou', 'inchide', 'redeschide', 'muta', 'repara', 'nu-repara'].includes(el.dataset.cu) && !eAdmin()) return alert('Doar adminul fermei poate face asta.');
   if (el.dataset.cu === 'nou') editCultura({ an: anCulturiAles() }).then(async () => {
     // după înființare, arată anul culturii noi
     const ultima = [...S.culturi].sort((a, b) => (b.modificat || '').localeCompare(a.modificat || ''))[0];

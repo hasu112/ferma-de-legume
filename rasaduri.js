@@ -226,7 +226,9 @@ async function udaAzi(rid) {
 const ETAPE = ['Sămânță', 'Răsărire', 'Răsad', 'Plantat', 'Înflorire', 'Fruct', 'Recoltă'];
 const ETAPE_ICON = { 'Sămânță': '🫘', 'Răsărire': '🌱', 'Răsad': '🪴', 'Plantat': '🌿', 'Înflorire': '🌼', 'Fruct': '🍅', 'Recoltă': '🧺' };
 const POZE = { cache: new Map(), eroare: '' };
-const caleCloud = id => `${SY.user.id}/${id}.jpg`;
+const caleCloud = (id, u = SY.user.id) => `${u}/${id}.jpg`;
+// cine a urcat poza (folderul ei în cloud); pozele vechi nu au autor, le căutăm la toți oamenii fermei
+const autorPoza = id => { for (const r of S.rasaduri) { const p = (r.poze || []).find(x => x.id === id); if (p) return p.u; } };
 const cloudPoze = () => typeof SY !== 'undefined' && SY.sb && SY.user && navigator.onLine;
 
 /** Micșorează poza (max 1280 px, JPEG) ca să nu umple memoria și internetul. */
@@ -245,8 +247,12 @@ async function srcPoza(id) {
   const loc = await DB.tx('poze', 'readonly', s => s.get(id));
   if (loc?.src) { POZE.cache.set(id, loc.src); return loc.src; }
   if (!cloudPoze()) return '';
-  const { data, error } = await SY.sb.storage.from('poze').download(caleCloud(id));
-  if (error || !data) return '';
+  let data = null;
+  for (const u of [...new Set([autorPoza(id), SY.user.id, ...(SY.colegi || [])].filter(Boolean))]) {
+    const r = await SY.sb.storage.from('poze').download(caleCloud(id, u));
+    if (!r.error && r.data) { data = r.data; break; }
+  }
+  if (!data) return '';
   const src = await blobInDataUrl(data);
   await DB.put('poze', { id, src, sus: true }); POZE.cache.set(id, src);
   return src;
@@ -368,7 +374,7 @@ function detaliuRasad(id) {
         await DB.put('poze', { id: pid, src, sus: false }); POZE.cache.set(pid, src);
         // data pozei = ziua în care a fost făcută (dacă telefonul o știe), altfel azi
         const zi = f.lastModified ? isoDate(new Date(f.lastModified)) : azi();
-        noi.push({ id: pid, data: zi > azi() ? azi() : zi, etapa });
+        noi.push({ id: pid, data: zi > azi() ? azi() : zi, etapa, ...(typeof SY !== 'undefined' && SY.user ? { u: SY.user.id } : {}) });
       } catch { alert('Nu pot citi poza ' + f.name); }
     }
     if (noi.length) { await save('rasaduri', { ...rasad(id), poze: [...(rasad(id).poze || []), ...noi] }); toast('Poză adăugată'); render(); detaliuRasad(id); }

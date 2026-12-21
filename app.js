@@ -745,10 +745,10 @@ $('#view').addEventListener('click', async e => {
     }
     case 'export': return exportJSON();
     case 'csv': return exportCSV();
-    case 'import': return $('#fileImport').click();
+    case 'import': if (typeof eAdmin === 'function' && !eAdmin()) return alert('Doar adminul fermei poate restaura o copie.'); return $('#fileImport').click();
     case 'import-csv': return $('#fileCSV').click();
     case 'model': return descarcaModel();
-    case 'sterge-tot':
+    case 'sterge-tot': if (typeof eAdmin === 'function' && !eAdmin()) return alert('Doar adminul fermei poate șterge toate datele.');
       if (confirm('Ștergi TOATE datele de pe acest dispozitiv? Fă înainte o copie de siguranță.') && confirm('Ultima confirmare: ștergi totul?')) {
         for (const s of STORES) { for (const o of S[s] || []) laSchimbare(s, o.id, true); await DB.clear(s); }
         await loadAll(); await parceleImplicite(); render(); toast('Toate datele au fost șterse');

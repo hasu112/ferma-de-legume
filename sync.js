@@ -4,7 +4,9 @@
    Fiecare schimbare intră într-o „coadă” locală care se golește când există internet. */
 
 const SYNC_STORES = ['parcele', 'culturi', 'tranzactii', 'lucrari', 'remindere', 'rasaduri', 'senzori', 'seminte', 'ani'];
-const SY = { sb: null, user: null, ruleaza: false, eroare: '', inAsteptare: 0, timer: null, mesaj: '' };
+const SY = { sb: null, user: null, ruleaza: false, eroare: '', inAsteptare: 0, timer: null, mesaj: '', echipa: false, ferma: null, rol: '', ferme: [], colegi: [] };
+// Fără cont sau înainte de SQL-ul pentru echipă, oricine e „admin” pe datele lui.
+const eAdmin = () => !configurat() || !SY.user || !SY.echipa || SY.rol === 'admin';
 const configurat = () => typeof SUPABASE_URL === 'string' && /^(https:\/\/|http:\/\/localhost)/.test(SUPABASE_URL) && typeof SUPABASE_KEY === 'string' && SUPABASE_KEY.length > 20;
 
 // ---------- Coada locală de schimbări ----------
@@ -18,7 +20,7 @@ function programeaza(ms) { clearTimeout(SY.timer); SY.timer = setTimeout(sincron
 
 // ---------- Sincronizare ----------
 async function sincronizeaza() {
-  if (!SY.sb || !SY.user || SY.ruleaza || !navigator.onLine) return stareSync();
+  if (!SY.sb || !SY.user || SY.ruleaza || !navigator.onLine || (SY.echipa && !SY.ferma)) return stareSync();
   SY.ruleaza = true; SY.eroare = ''; stareSync();
   try {
     await trimite();
@@ -41,9 +43,9 @@ async function trimite() {
     const bucata = coada.slice(i, i + 200), randuri = [];
     for (const c of bucata) {
       const obj = c.sters ? null : await DB.tx(c.store, 'readonly', s => s.get(c.rid));
-      randuri.push({ user_id: SY.user.id, colectie: c.store, id: c.rid, data: obj || null, sters: !obj, modificat: new Date(obj?.modificat || c.ts).toISOString() });
+      randuri.push({ ...(SY.echipa ? { ferma_id: SY.ferma } : {}), user_id: SY.user.id, colectie: c.store, id: c.rid, data: obj || null, sters: !obj, modificat: new Date(obj?.modificat || c.ts).toISOString() });
     }
-    const { error } = await SY.sb.from('inregistrari').upsert(randuri, { onConflict: 'user_id,colectie,id' });
+    const { error } = await SY.sb.from('inregistrari').upsert(randuri, { onConflict: SY.echipa ? 'ferma_id,colectie,id' : 'user_id,colectie,id' });
     if (error) throw new Error(error.message);
     // scoatem din coadă doar ce nu s-a schimbat între timp
     for (const c of bucata) {
@@ -58,8 +60,9 @@ async function primeste() {
   const asteapta = new Set((await DB.all('coada')).map(c => c.id));
   let n = 0, max = de;
   for (let start = 0; ; start += 1000) {
-    const { data, error } = await SY.sb.from('inregistrari').select('colectie,id,data,sters,actualizat')
-      .gte('actualizat', de).order('actualizat', { ascending: true }).range(start, start + 999);
+    let q = SY.sb.from('inregistrari').select('colectie,id,data,sters,actualizat');
+    if (SY.echipa) q = q.eq('ferma_id', SY.ferma);
+    const { data, error } = await q.gte('actualizat', de).order('actualizat', { ascending: true }).range(start, start + 999);
     if (error) throw new Error(error.message);
     for (const r of data) {
       if (r.actualizat > max) max = r.actualizat;
@@ -96,13 +99,19 @@ async function primesteCitiri() {
 }
 
 /** La prima conectare a acestui dispozitiv: trimite tot ce e local și ia tot ce e în cloud. */
+const cheieSync = () => SY.echipa ? SY.user.id + '|' + SY.ferma : SY.user.id;
 async function primaConectare() {
-  if (cfg('syncUser', null) === SY.user.id) return;
+  if (SY.echipa && !SY.ferma) return;
+  const cheie = cheieSync();
+  // trecerea aceluiași cont de la „datele mele” la „ferma mea” nu înseamnă alt cont
+  if (cfg('syncUser', null) === cheie || (SY.echipa && SY.rol === 'admin' && cfg('syncUser', null) === SY.user.id && SY.ferme.length === 1)) { await setare('syncUser', cheie); return; }
   const alt = cfg('syncUser', null);
   if (alt && !confirm('Pe acest dispozitiv sunt date ale altui cont. Le trimit și în contul în care tocmai ai intrat?')) {
     await setare('syncUser', SY.user.id); return;
   }
-  const { count, error } = await SY.sb.from('inregistrari').select('id', { count: 'exact', head: true });
+  let qc = SY.sb.from('inregistrari').select('id', { count: 'exact', head: true });
+  if (SY.echipa) qc = qc.eq('ferma_id', SY.ferma);
+  const { count, error } = await qc;
   if (error) { SY.eroare = error.message; return; }
   // date „reale” = altceva decât cele 6 parcele create automat la prima pornire
   const implicita = p => PARCELE_IMPLICITE.some(([n]) => n === p.nume) && !p.suprafata;
@@ -115,7 +124,20 @@ async function primaConectare() {
   else if (count > 0 && !confirm('În cont există deja date.\n\nOK = adaug și datele de pe acest dispozitiv\nAnulează = păstrez doar datele din cont (cele de aici se șterg)')) await golesteLocal();
   else for (const s of SYNC_STORES) for (const o of S[s]) if (!String(o.id).startsWith('esp-')) await DB.put('coada', { id: s + '|' + o.id, store: s, rid: o.id, sters: false, ts: Date.now() });
   await setare('syncDe', '1970-01-01T00:00:00Z'); await setare('citiriDe', 0);
-  await setare('syncUser', SY.user.id);
+  await setare('syncUser', cheie);
+}
+
+/** Ferma (după SQL-ul pentru echipă): acceptă invitațiile și află rolul meu. */
+async function incarcaFerma() {
+  const { data, error } = await SY.sb.rpc('ferma_mea');
+  if (error) { SY.echipa = false; SY.ferma = null; SY.rol = ''; return; } // SQL-ul pentru echipă nu e rulat încă
+  SY.echipa = true; SY.ferme = data || [];
+  const aleasa = SY.ferme.find(f => f.ferma_id === cfg('fermaAleasa', '')) || SY.ferme[0];
+  SY.ferma = aleasa?.ferma_id || null; SY.rol = aleasa?.rol || ''; SY.numeFerma = aleasa?.nume || '';
+  if (SY.ferma) {
+    const { data: m } = await SY.sb.from('membri').select('user_id').eq('ferma_id', SY.ferma);
+    SY.colegi = (m || []).map(x => x.user_id);
+  }
 }
 
 // ---------- Stare în antet ----------
@@ -148,8 +170,34 @@ function cardCont() {
     <p style="font-size:14px">Conectat ca <b>${esc(SY.user.email)}</b>.<br><span style="color:var(--gri)">${u ? 'Ultima sincronizare: ' + ora(u) : 'Nesincronizat încă'}${SY.inAsteptare ? ' · ' + SY.inAsteptare + ' schimbări de trimis' : ''}</span></p>
     ${SY.eroare ? `<div class="alert rosu"><span>⚠️</span><div>${esc(SY.eroare)}</div></div>` : ''}
     <div class="actions"><button class="sec" data-sy="acum">🔄 Sincronizează acum</button><button class="sec" data-sy="parola">Schimbă parola</button><button class="sec" data-sy="iesi">Ieși din cont</button></div>
+    ${cardFerma()}
     <h3>Senzori ESP32 din solar</h3><div id="syDisp"><div class="empty">Se încarcă…</div></div>
     <div class="actions"><button class="sec" data-sy="senzor-nou">+ Senzor ESP32</button></div></div>`;
+}
+function cardFerma() {
+  if (!SY.echipa) return '';
+  if (!SY.ferma) return `<h3>Ferma</h3><p style="font-size:14px">Nu faci parte din nicio fermă. Cere adminului fermei să te adauge cu emailul <b>${esc(SY.user.email)}</b>, apoi apasă „Sincronizează acum”.</p>
+    <div class="actions"><button class="sec" data-sy="ferma-noua">Creez o fermă nouă (eu sunt admin)</button></div>`;
+  return `<h3>Ferma${SY.ferme.length > 1 ? '' : ': ' + esc(SY.numeFerma)}</h3>
+    ${SY.ferme.length > 1 ? `<select id="syFerma">${SY.ferme.map(f => `<option value="${f.ferma_id}" ${f.ferma_id === SY.ferma ? 'selected' : ''}>${esc(f.nume)} (${f.rol === 'admin' ? 'admin' : 'lucrător'})</option>`).join('')}</select>` : ''}
+    <p style="font-size:14px">Rolul tău: <b>${SY.rol === 'admin' ? 'admin' : 'lucrător'}</b>${SY.rol === 'admin' ? '' : '. Poți adăuga și modifica date, dar doar adminul deschide și închide anii agricoli.'}</p>
+    ${SY.rol === 'admin' ? `<div id="syOameni"><div class="empty">Se încarcă…</div></div>
+      <div class="two" style="margin-top:8px"><div class="fld"><label for="syInvEmail">Email om nou</label><input id="syInvEmail" type="email" autocapitalize="off" placeholder="ex. vasile@gmail.com"></div>
+        <div class="fld"><label for="syInvRol">Rol</label><select id="syInvRol"><option value="lucrator">Lucrător</option><option value="admin">Admin</option></select></div></div>
+      <div class="actions"><button class="sec" data-sy="invita">+ Adaugă la fermă</button></div>` : ''}`;
+}
+async function listaOameni() {
+  const el = $('#syOameni'); if (!el || !SY.ferma) return;
+  const [{ data: m, error }, { data: inv }] = await Promise.all([
+    SY.sb.from('membri').select('user_id,email,rol').eq('ferma_id', SY.ferma).order('creat'),
+    SY.sb.from('invitatii').select('email,rol').eq('ferma_id', SY.ferma).order('creat')]);
+  if (error) { el.innerHTML = `<div class="empty">${esc(error.message)}</div>`; return; }
+  const rol = r => r === 'admin' ? 'admin' : 'lucrător';
+  el.innerHTML = m.map(x => `<div class="row"><div class="main"><div class="t">${esc(x.email || '')}${x.user_id === SY.user.id ? ' (tu)' : ''}</div><div class="s">${rol(x.rol)}</div></div>
+      ${x.user_id === SY.user.id ? '' : `<button class="mini sec" data-sy-rol="${x.user_id}" data-rol="${x.rol === 'admin' ? 'lucrator' : 'admin'}">Fă-l ${x.rol === 'admin' ? 'lucrător' : 'admin'}</button>
+      <button class="mini danger" data-sy-scoate="${x.user_id}">Scoate</button>`}</div>`).join('')
+    + (inv || []).map(x => `<div class="row"><div class="main"><div class="t">${esc(x.email)}</div><div class="s">${rol(x.rol)} · așteaptă să-și facă cont</div></div>
+      <button class="mini danger" data-sy-scoate-email="${esc(x.email)}">Anulează</button></div>`).join('');
 }
 async function listaDispozitive() {
   const el = $('#syDisp'); if (!el || !SY.user) return;
@@ -163,13 +211,37 @@ async function listaDispozitive() {
 
 const setariOriginal = ECRANE.setari;
 ECRANE.setari = function () {
-  setTimeout(listaDispozitive, 0);
+  setTimeout(() => { listaDispozitive(); listaOameni(); }, 0);
   return setariOriginal().replace('<h2>Parcele și date</h2>', '<h2>Parcele și date</h2>' + cardCont());
 };
 
 $('#view').addEventListener('click', async e => {
-  const el = e.target.closest('[data-sy],[data-sy-del]'); if (!el) return;
+  const el = e.target.closest('[data-sy],[data-sy-del],[data-sy-rol],[data-sy-scoate],[data-sy-scoate-email]'); if (!el) return;
   const a = el.dataset.sy;
+  if (el.dataset.syRol) {
+    const { error } = await SY.sb.rpc('schimba_rol', { p_ferma: SY.ferma, p_user: el.dataset.syRol, p_rol: el.dataset.rol });
+    return error ? alert(error.message) : listaOameni();
+  }
+  if (el.dataset.syScoate || el.dataset.syScoateEmail) {
+    if (!confirm(el.dataset.syScoate ? 'Scoți omul din fermă? Nu va mai vedea și nu va mai putea modifica datele fermei.' : 'Anulezi invitația?')) return;
+    const { error } = await SY.sb.rpc('scoate_membru', { p_ferma: SY.ferma, p_user: el.dataset.syScoate || null, p_email: el.dataset.syScoateEmail || null });
+    return error ? alert(error.message) : listaOameni();
+  }
+  if (a === 'invita') {
+    const email = $('#syInvEmail').value.trim().toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return alert('Scrie un email valid.');
+    const { data, error } = await SY.sb.rpc('invita', { p_ferma: SY.ferma, p_email: email, p_rol: $('#syInvRol').value });
+    if (error) return alert(error.message);
+    alert(data === 'adaugat' ? `${email} are deja cont și a fost adăugat la fermă. Vede datele după ce intră în aplicație.`
+      : `Invitație salvată. Spune-i lui ${email} să deschidă aplicația, să apese „Creează cont” cu acest email și să-l confirme. Intră automat în fermă.`);
+    return listaOameni();
+  }
+  if (a === 'ferma-noua') {
+    const nume = prompt('Numele fermei:', 'Ferma de legume'); if (!nume) return;
+    const { error } = await SY.sb.rpc('creeaza_ferma', { p_nume: nume });
+    if (error) return alert(error.message);
+    await incarcaFerma(); await primaConectare(); await numaraCoada(); sincronizeaza(); return render();
+  }
   if (el.dataset.syDel) {
     if (!confirm('Ștergi senzorul? Citirile lui se șterg și ele, iar ESP32 nu mai poate trimite.')) return;
     const { error } = await SY.sb.from('dispozitive').delete().eq('token', el.dataset.syDel);
@@ -196,7 +268,7 @@ $('#view').addEventListener('click', async e => {
     return render();
   }
   if (a === 'parola') return parolaNoua();
-  if (a === 'acum') { await numaraCoada(); return sincronizeaza(); }
+  if (a === 'acum') { await incarcaFerma(); await primaConectare(); await numaraCoada(); render(); return sincronizeaza(); }
   if (a === 'iesi') {
     if (SY.inAsteptare && !confirm(`Mai sunt ${SY.inAsteptare} schimbări netrimise. Ieși oricum? (rămân pe acest dispozitiv)`)) return;
     await SY.sb.auth.signOut();
@@ -207,6 +279,11 @@ $('#view').addEventListener('click', async e => {
     if (error) return alert(error.message);
     listaDispozitive();
   }
+});
+$('#view').addEventListener('change', async e => {
+  if (e.target.id !== 'syFerma') return;
+  if (SY.inAsteptare && !confirm('Mai sunt schimbări netrimise. Schimb ferma oricum?')) return render();
+  await setare('fermaAleasa', e.target.value); await incarcaFerma(); await primaConectare(); await numaraCoada(); render(); sincronizeaza();
 });
 $('#view').addEventListener('change', e => { if (e.target.id === 'syArata') $('#syParola').type = e.target.checked ? 'text' : 'password'; });
 $('#syncStare').addEventListener('click', () => go('setari'));
@@ -233,7 +310,8 @@ if (configurat() && window.supabase) {
     // nu apelăm Supabase direct din acest callback (recomandarea bibliotecii)
     setTimeout(async () => {
       await pornit;
-      if (SY.user) { await primaConectare(); await numaraCoada(); sincronizeaza(); }
+      if (SY.user) { await incarcaFerma(); await primaConectare(); await numaraCoada(); sincronizeaza(); }
+      else { SY.echipa = false; SY.ferma = null; SY.rol = ''; }
       if (tab === 'setari' && !$('#dlg').open) render();
     }, 0);
   });
