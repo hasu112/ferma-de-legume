@@ -335,7 +335,7 @@ const ECRANE = {
     const gol = !S.parcele.length && !S.tranzactii.length;
     return `
     ${gol ? `<div class="card"><h2>Bun venit! 👋</h2><p>Începe prin a adăuga parcelele (câmp, solar) și culturile, apoi notează cheltuielile, veniturile și lucrările.</p>
-      <div class="actions"><button data-act="parcela">+ Parcelă</button><button class="sec" data-act="demo">Încarcă date de probă</button></div></div>` : ''}
+      <div class="actions"><button data-act="parcela">+ Parcelă</button></div></div>` : ''}
     <div class="grid">
       <div class="kpi"><div class="l">Venituri ${LUNI[+luna.slice(5) - 1]}</div><div class="v pos">${lei(vL)}</div></div>
       <div class="kpi"><div class="l">Cheltuieli ${LUNI[+luna.slice(5) - 1]}</div><div class="v neg">${lei(cL)}</div></div>
@@ -368,6 +368,7 @@ const ECRANE = {
 
   bani() {
     const ani = aniCuDate();
+    const demo = nrDemo(gasesteDemo());
     let list = [...S.tranzactii];
     if (UI.baniTip !== 'toate') list = list.filter(t => t.tip === UI.baniTip);
     if (UI.baniAn) list = list.filter(t => (t.data || '').startsWith(UI.baniAn));
@@ -377,6 +378,7 @@ const ECRANE = {
     const v = sum(list.filter(t => t.tip === 'venit')), c = sum(list.filter(t => t.tip === 'cheltuială'));
     const gol = !S.tranzactii.length;
     return `
+    ${demo ? `<div class="card"><h2>Date de probă</h2><p>Am găsit ${demo} înregistrări de probă (exemplele cu roșii, ardei și castraveți). Datele tale reale nu se ating.</p><div class="actions"><button data-act="sterge-demo">Șterge datele de probă</button></div></div>` : ''}
     ${gol ? `<div class="card"><h2>Bun venit! 👋</h2><p>Adaugă cheltuielile și veniturile de anul trecut cu butoanele de mai jos. Dacă le ai deja într-un tabel Excel,
       le poți importa din <a href="#" data-tabgo="setari">Parcele și date</a>.</p></div>` : ''}
     <div class="seg">${[['toate', 'Toate'], ['cheltuială', 'Cheltuieli'], ['venit', 'Venituri']].map(([k, l]) => `<button data-seg="${k}" class="${UI.baniTip === k ? 'on' : ''}">${l}</button>`).join('')}</div>
@@ -648,33 +650,42 @@ async function parceleImplicite() {
   await setare('parceleCreate', true);
 }
 
-async function dateDemo() {
-  const an = new Date().getFullYear() - (new Date().getMonth() < 3 ? 1 : 0), d = (m, z) => `${an}-${String(m).padStart(2, '0')}-${String(z).padStart(2, '0')}`;
-  const s1 = await save('parcele', { nume: 'Solar 1', tip: 'Solar', suprafata: 300 });
-  const c1 = await save('parcele', { nume: 'Câmp de jos', tip: 'Câmp', suprafata: 2000 });
-  const rosii = await save('culturi', { nume: 'Roșii', soi: 'Inimă de bou', parcelaId: s1.id, suprafata: 300, nrPlante: 900, dataPlantare: d(4, 15), dataRecolta: d(7, 1), status: 'încheiată' });
-  const ard = await save('culturi', { nume: 'Ardei gras', soi: 'Kaptur', parcelaId: c1.id, suprafata: 1000, dataPlantare: d(5, 5), dataRecolta: d(7, 20), status: 'încheiată' });
-  const cast = await save('culturi', { nume: 'Castraveți', soi: 'Cornichon', parcelaId: c1.id, suprafata: 1000, dataPlantare: d(5, 10), dataRecolta: d(6, 25), status: 'încheiată' });
-  const T = [
-    ['cheltuială', d(3, 20), 'Semințe și răsaduri', 1350, rosii.id, '900 răsaduri altoite'], ['cheltuială', d(4, 2), 'Îngrășăminte', 620, '', 'Gunoi de grajd + NPK'],
-    ['cheltuială', d(4, 28), 'Semințe și răsaduri', 800, ard.id, 'Răsaduri ardei'], ['cheltuială', d(5, 8), 'Semințe și răsaduri', 240, cast.id, 'Semințe'],
-    ['cheltuială', d(5, 15), 'Irigații și apă', 950, '', 'Bandă picurare'], ['cheltuială', d(6, 1), 'Tratamente fitosanitare', 310, rosii.id, 'Fungicid'],
-    ['cheltuială', d(6, 20), 'Manoperă', 1200, '', 'Zilieri iunie'], ['cheltuială', d(7, 10), 'Ambalaje', 280, '', 'Lăzi'],
-    ['cheltuială', d(7, 15), 'Combustibil', 420, '', 'Motorină'], ['cheltuială', d(8, 5), 'Manoperă', 1500, '', 'Zilieri august'],
-    ['venit', d(6, 28), 'Vânzare piață', 1800, cast.id, 'Castraveți', 450], ['venit', d(7, 8), 'Vânzare piață', 3200, rosii.id, 'Roșii', 400],
-    ['venit', d(7, 22), 'Vânzare angro', 4100, rosii.id, 'Roșii la depozit', 820], ['venit', d(8, 3), 'Vânzare piață', 2600, ard.id, 'Ardei', 520],
-    ['venit', d(8, 25), 'Vânzare angro', 3000, ard.id, 'Ardei', 750], ['venit', d(9, 10), 'Vânzare la poartă', 1450, rosii.id, 'Roșii', 290],
-  ];
-  for (const [tip, data, categorie, suma, culturaId, descriere, cantitateKg] of T) await save('tranzactii', { tip, data, categorie, suma, culturaId, descriere, cantitateKg: cantitateKg || '' });
-  const Lc = [
-    [d(4, 15), 'Plantat răsaduri', rosii.id, 12], [d(5, 5), 'Plantat răsaduri', ard.id, 10], [d(5, 10), 'Semănat', cast.id, 4],
-    [d(6, 1), 'Tratament fitosanitar', rosii.id, 2, 'Fungicid cupru', '30 g/10 l', 7], [d(6, 10), 'Irigat', rosii.id, 1], [d(6, 12), 'Prășit / erbicidat', ard.id, 8],
-    [d(6, 28), 'Recoltat', cast.id, 6, '', '', '', 450], [d(7, 8), 'Recoltat', rosii.id, 8, '', '', '', 420], [d(7, 22), 'Recoltat', rosii.id, 10, '', '', '', 850],
-    [d(8, 3), 'Recoltat', ard.id, 9, '', '', '', 540], [d(8, 25), 'Recoltat', ard.id, 10, '', '', '', 760], [d(9, 10), 'Recoltat', rosii.id, 5, '', '', '', 300],
-  ];
-  for (const [data, tip, culturaId, ore, produs, doza, pauzaZile, cantitateKg] of Lc) await save('lucrari', { data, tip, culturaId, ore, produs: produs || '', doza: doza || '', pauzaZile: pauzaZile || '', cantitateKg: cantitateKg || '' });
-  await save('remindere', { titlu: 'Comandă răsaduri pentru sezonul nou', data: addDays(azi(), 2), culturaId: '' });
-  toast('Date de probă încărcate'); render();
+// Datele de probă (fostul buton „Încarcă date de probă”) se recunosc după valorile lor exacte.
+const DEMO_CULTURI = ['Roșii|Inimă de bou', 'Ardei gras|Kaptur', 'Castraveți|Cornichon'];
+const DEMO_TRANZ = ['cheltuială|Semințe și răsaduri|1350|900 răsaduri altoite', 'cheltuială|Îngrășăminte|620|Gunoi de grajd + NPK',
+  'cheltuială|Semințe și răsaduri|800|Răsaduri ardei', 'cheltuială|Semințe și răsaduri|240|Semințe', 'cheltuială|Irigații și apă|950|Bandă picurare',
+  'cheltuială|Tratamente fitosanitare|310|Fungicid', 'cheltuială|Manoperă|1200|Zilieri iunie', 'cheltuială|Ambalaje|280|Lăzi',
+  'cheltuială|Combustibil|420|Motorină', 'cheltuială|Manoperă|1500|Zilieri august', 'venit|Vânzare piață|1800|Castraveți',
+  'venit|Vânzare piață|3200|Roșii', 'venit|Vânzare angro|4100|Roșii la depozit', 'venit|Vânzare piață|2600|Ardei',
+  'venit|Vânzare angro|3000|Ardei', 'venit|Vânzare la poartă|1450|Roșii'];
+const DEMO_LUCRARI = ['04-15|Plantat răsaduri', '05-05|Plantat răsaduri', '05-10|Semănat', '06-01|Tratament fitosanitar', '06-10|Irigat',
+  '06-12|Prășit / erbicidat', '06-28|Recoltat', '07-08|Recoltat', '07-22|Recoltat', '08-03|Recoltat', '08-25|Recoltat', '09-10|Recoltat'];
+
+function gasesteDemo() {
+  const culturi = S.culturi.filter(c => DEMO_CULTURI.includes(`${c.nume}|${c.soi}`));
+  const cIds = new Set(culturi.map(c => c.id));
+  const tranzactii = S.tranzactii.filter(t => !t.parcelaId && !t.importat && typeof t.suma === 'number' &&
+    DEMO_TRANZ.includes(`${t.tip}|${t.categorie}|${t.suma}|${t.descriere}`) && (!t.culturaId || cIds.has(t.culturaId)));
+  const lucrari = S.lucrari.filter(l => cIds.has(l.culturaId) && DEMO_LUCRARI.includes(`${(l.data || '').slice(5)}|${l.tip}`));
+  const remindere = S.remindere.filter(m => m.titlu === 'Comandă răsaduri pentru sezonul nou' && !m.culturaId);
+  // Parcelele de probă se șterg doar dacă nu mai e legat nimic real de ele.
+  const tIds = new Set(tranzactii.map(t => t.id));
+  const folosita = id => S.tranzactii.some(t => t.parcelaId === id && !tIds.has(t.id)) || S.culturi.some(c => c.parcelaId === id && !cIds.has(c.id));
+  const parcele = S.parcele.filter(p => ((p.nume === 'Solar 1' && p.tip === 'Solar' && p.suprafata === 300) ||
+    (p.nume === 'Câmp de jos' && p.tip === 'Câmp' && p.suprafata === 2000)) && !folosita(p.id));
+  // Culturile de probă care au lucrări sau tranzacții reale legate de ele rămân.
+  const lIds = new Set(lucrari.map(l => l.id));
+  const culturiSterse = culturi.filter(c => !S.tranzactii.some(t => t.culturaId === c.id && !tIds.has(t.id)) && !S.lucrari.some(l => l.culturaId === c.id && !lIds.has(l.id)));
+  return { tranzactii, lucrari, remindere, culturi: culturiSterse, parcele };
+}
+const nrDemo = g => Object.values(g).reduce((a, l) => a + l.length, 0);
+
+async function stergeDemo() {
+  const g = gasesteDemo(), n = nrDemo(g);
+  if (!n) return toast('Nu mai sunt date de probă');
+  if (!confirm(`Șterg datele de probă: ${g.tranzactii.length} cheltuieli/venituri, ${g.culturi.length} culturi, ${g.lucrari.length} lucrări, ${g.parcele.length} parcele, ${g.remindere.length} amintiri.\nDatele tale reale rămân. Continui?`)) return;
+  for (const [store, list] of Object.entries(g)) for (const o of list) await remove(store, o.id);
+  toast(`${n} înregistrări de probă șterse`); render();
 }
 
 // ---------- Randare și evenimente ----------
@@ -706,7 +717,7 @@ $('#view').addEventListener('click', async e => {
     case 'reminder': return editReminder();
     case 'parcela': return editParcela();
     case 'cultura': return editCultura();
-    case 'demo': return dateDemo();
+    case 'sterge-demo': return stergeDemo();
     case 'export': return exportJSON();
     case 'csv': return exportCSV();
     case 'import': return $('#fileImport').click();
