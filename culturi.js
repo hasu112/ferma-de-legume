@@ -45,6 +45,8 @@ ECRANE.sezon = function () {
   return `<h2>Culturi</h2>
   <div class="filters"><select id="fAnCult">${opts(ani, an)}</select></div>
   <div class="actions"><button data-cu="nou">+ Înființează cultura</button>${S.culturi.some(c => anCultura(c) === String(+an - 1)) ? `<button class="sec" data-cu="copiaza">Copiază culturile din ${+an - 1}</button>` : ''}</div>
+  ${cs.length && potrivireCulturi(an).length ? `<div class="card"><b>${potrivireCulturi(an).length} înregistrări din ${an}</b> (bani, loturi de răsaduri) nu sunt legate de nicio cultură, dar se potrivesc după legumă și parcelă.
+    <div class="actions" style="margin-top:8px"><button data-cu="leaga">Leagă-le de culturi</button></div></div>` : ''}
   ${cs.length ? `<div class="grid">
     <div class="kpi"><div class="l">Venituri culturi ${an}</div><div class="v pos">${lei(V)}</div></div>
     <div class="kpi"><div class="l">Cheltuieli culturi ${an}</div><div class="v neg">${lei(C)}</div></div>
@@ -114,6 +116,33 @@ async function detaliuCultura(id) {
   if (!dlg.open) dlg.showModal();
 }
 
+/** Ce se poate lega automat de culturile anului: bani și loturi de răsaduri fără cultură, după legumă (și parcelă / soi). */
+function potrivireCulturi(an) {
+  const cs = S.culturi.filter(c => anCultura(c) === an), g = [];
+  const alege = (lista) => lista.length === 1 ? lista[0] : null;
+  for (const t of S.tranzactii) {
+    if (t.culturaId || t.rasadId || t.semintaId || !(t.data || '').startsWith(an) || !t.produs) continue;
+    const dupaProdus = cs.filter(c => fara(c.nume) === fara(t.produs));
+    const c = alege(t.parcelaId ? dupaProdus.filter(c => c.parcelaId === t.parcelaId) : dupaProdus);
+    if (c) g.push(['tranzactii', t, c]);
+  }
+  for (const r of S.rasaduri) {
+    if (r.culturaId) continue;
+    const ok = cs.filter(c => fara(c.nume) === fara(r.produs));
+    const c = alege(ok.filter(c => fara(c.soi) === fara(r.soi))) || alege(ok);
+    if (c) g.push(['rasaduri', r, c]);
+  }
+  return g;
+}
+async function leagaAutomat(an) {
+  const g = potrivireCulturi(an);
+  if (!g.length) return alert('Nu am găsit nimic de legat. Banii se leagă după produs (ex. „Roșii”) și parcelă, iar loturile după legumă și soi.');
+  const nt = g.filter(x => x[0] === 'tranzactii').length;
+  if (!confirm(`Leg de culturile din ${an}: ${nt} cheltuieli/venituri și ${g.length - nt} loturi de răsaduri, după legumă și parcelă. Le poți schimba oricând din fiecare înregistrare. Continui?`)) return;
+  for (const [store, o, c] of g) await save(store, { ...o, culturaId: c.id, ...(store === 'tranzactii' && !o.parcelaId ? { parcelaId: c.parcelaId } : {}) });
+  toast(`${g.length} înregistrări legate`); render();
+}
+
 /** Culturile anului trecut, refăcute pentru anul ales (fără bani și lucrări). */
 async function copiazaCulturi(an) {
   const vechi = S.culturi.filter(c => anCultura(c) === String(+an - 1));
@@ -129,6 +158,7 @@ $('#view').addEventListener('click', e => {
     const ultima = [...S.culturi].sort((a, b) => (b.modificat || '').localeCompare(a.modificat || ''))[0];
     if (ultima && anCultura(ultima) !== anCulturiAles()) { await setare('culturiAn', anCultura(ultima)); render(); }
   });
+  if (el.dataset.cu === 'leaga') leagaAutomat(anCulturiAles());
   if (el.dataset.cu === 'copiaza') copiazaCulturi(anCulturiAles());
 });
 $('#view').addEventListener('change', async e => { if (e.target.id === 'fAnCult') { await setare('culturiAn', e.target.value); render(); } });
