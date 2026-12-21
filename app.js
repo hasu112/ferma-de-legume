@@ -66,8 +66,15 @@ function anAgr(o, store = 'tranzactii') {
   if (store === 'culturi') return String(o.an || (o.dataPlantare || '').slice(0, 4));
   return String(o.anAgricol || (o[DATA_CAMP[store]] || '').slice(0, 4));
 }
-const anAgricolCurent = () => cfg('culturiAn', azi().slice(0, 4));
-const campAnAgricol = () => ({ k: 'anAgricol', label: 'An agricol', type: 'select', options: aniCulturi() });
+const anAgricolCurent = () => { const a = cfg('culturiAn', ''); return a && anVizibil(a) ? a : anCurentDeLucru() || azi().slice(0, 4); };
+// Anii vizibili în Bani, Semințe, Răsaduri și formulare: anul agricol curent (ultimul deschis) și anii redeschiși.
+// Anii anteriori se văd doar în Statistici și în Culturi → Pe an.
+function anCurentDeLucru() {
+  const deschise = S.ani.filter(a => a.deschisLa).map(a => a.id).sort();
+  return deschise.pop() || ''; // până deschizi primul an nou, se văd toți anii
+}
+const anVizibil = an => !!an && !anInchis(an) && (String(an) >= anCurentDeLucru() || S.ani.some(a => a.id === String(an) && a.redeschis));
+const campAnAgricol = (v = '') => ({ k: 'anAgricol', label: 'An agricol', type: 'select', options: aniCulturi().filter(a => anVizibil(a) || a === v) });
 const anInchis = an => !!an && S.ani.some(a => a.id === String(an) && a.inchis);
 function anulInregistrarii(store, o) { return DATA_CAMP[store] || store === 'culturi' ? anAgr(o, store) : ''; }
 function verificaAn(store, nou, vechi) {
@@ -123,7 +130,7 @@ function opts(list, sel, gol) {
     list.map(o => { const [v, l] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(v)}"${v === sel ? ' selected' : ''}>${esc(l)}</option>`; }).join('');
 }
 function culturiOpts(sel, doarActive) {
-  const list = S.culturi.filter(c => !doarActive || c.status !== 'încheiată' || c.id === sel)
+  const list = S.culturi.filter(c => c.id === sel || (anVizibil(anCultura(c)) && (!doarActive || c.status !== 'încheiată')))
     .sort((a, b) => a.nume.localeCompare(b.nume)).map(c => [c.id, numeCultura(c.id)]);
   return opts(list, sel, '— fără cultură (general) —');
 }
@@ -174,7 +181,7 @@ async function editTranzactie(t = {}, tipImplicit = 'cheltuială') {
   const e = tip === 'cheltuială';
   const campuri = [
     [{ k: 'data', label: 'Data', type: 'date', req: true }, { k: 'suma', label: 'Suma (lei)', type: 'number', req: true }],
-    campAnAgricol(),
+    campAnAgricol(t.id ? anAgr(t) : ''),
     { k: 'categorie', label: 'Categorie', type: 'select', options: e ? CAT_CHELT : CAT_VENIT },
     [{ k: 'parcelaId', label: 'Parcela', type: 'select', html: parceleOpts(t.parcelaId) }, { k: 'produs', label: 'Produs', ph: 'ex. Roșii', list: produseCunoscute() }],    { k: 'culturaId', label: 'Cultura (pentru statistici pe cultură)', type: 'select', html: culturiOpts(t.culturaId, true) },
   ];
@@ -204,7 +211,7 @@ async function editTranzactie(t = {}, tipImplicit = 'cheltuială') {
 async function editLucrare(l = {}) {
   const campuri = [
     [{ k: 'data', label: 'Data', type: 'date', req: true }, { k: 'tip', label: 'Lucrare', type: 'select', options: TIP_LUCR }],
-    [campAnAgricol(), { k: 'culturaId', label: 'Cultura', type: 'select', html: culturiOpts(l.culturaId, true) }],
+    [campAnAgricol(l.id ? anAgr(l, 'lucrari') : ''), { k: 'culturaId', label: 'Cultura', type: 'select', html: culturiOpts(l.culturaId, true) }],
     [{ k: 'ore', label: 'Ore lucrate', type: 'number' }, { k: 'cost', label: 'Cost (lei)', type: 'number' }],
     [{ k: 'produs', label: 'Produs folosit', ph: 'ex. Topaz, azotat' }, { k: 'doza', label: 'Doză', ph: 'ex. 0,5 l/ha' }],
     { k: 'pauzaZile', label: 'Pauză până la recoltare (zile)', type: 'number' },
@@ -394,10 +401,12 @@ const ECRANE = {
   },
 
   bani() {
-    const ani = aniCuDate();
+    const ani = aniCuDate().filter(anVizibil);
+    if (UI.baniAn && !ani.includes(UI.baniAn)) { UI.baniAn = ''; UI.baniLuna = ''; }
     const demo = nrDemo(gasesteDemo());
     const altele = S.tranzactii.filter(t => t.tip === 'cheltuială' && t.categorie === 'Altele' && !anInchis(anAgr(t))).length;
-    let list = [...S.tranzactii];
+    let list = S.tranzactii.filter(t => anVizibil(anAgr(t)));
+    const ascunse = S.tranzactii.length - list.length;
     if (UI.baniTip !== 'toate') list = list.filter(t => t.tip === UI.baniTip);
     if (UI.baniAn) list = list.filter(t => anAgr(t) === UI.baniAn);
     if (UI.baniAn && UI.baniLuna) list = list.filter(t => (t.data || '').slice(5, 7) === UI.baniLuna);
@@ -406,6 +415,7 @@ const ECRANE = {
     const v = sum(list.filter(t => t.tip === 'venit')), c = sum(list.filter(t => t.tip === 'cheltuială'));
     const gol = !S.tranzactii.length;
     return `
+    ${ascunse ? `<div class="s" style="color:var(--gri);margin-bottom:8px">Anul agricol ${anCurentDeLucru() || ani[0]}${ani.length > 1 ? ' (și anii redeschiși)' : ''}. Cele ${ascunse} înregistrări din anii anteriori sunt în <a href="#" data-tabgo="statistici">Statistici</a>.</div>` : ''}
     ${altele && !cfg('alteleMutat', false) ? `<div class="card">Ai ${altele} cheltuieli la „Altele”. Am adăugat categoria <b>Alveole, ghivece, pahare</b>.
       <div class="actions" style="margin-top:8px"><button data-act="muta-altele">Mută-le la Alveole, ghivece, pahare</button><button class="sec" data-act="altele-nu">Lasă așa</button></div></div>` : ''}
     ${demo ? `<div class="card"><h2>Date de probă</h2><p>Am găsit ${demo} înregistrări de probă (exemplele cu roșii, ardei și castraveți). Datele tale reale nu se ating.</p><div class="actions"><button data-act="sterge-demo">Șterge datele de probă</button></div></div>` : ''}
@@ -413,7 +423,7 @@ const ECRANE = {
       le poți importa din <a href="#" data-tabgo="setari">Parcele și date</a>.</p></div>` : ''}
     <div class="seg">${[['toate', 'Toate'], ['cheltuială', 'Cheltuieli'], ['venit', 'Venituri']].map(([k, l]) => `<button data-seg="${k}" class="${UI.baniTip === k ? 'on' : ''}">${l}</button>`).join('')}</div>
     <div class="filters">
-      <select id="fAnB">${opts(ani.map(a => [a, 'An agricol ' + a]), UI.baniAn, 'Toți anii')}</select>
+      <select id="fAnB">${opts(ani.map(a => [a, 'An agricol ' + a]), UI.baniAn, ani.length > 1 ? 'Anii deschiși' : 'An agricol ' + (ani[0] || anAgricolCurent()))}</select>
       ${UI.baniAn ? `<select id="fLuna">${opts(LUNI.map((l, i) => [String(i + 1).padStart(2, '0'), l]), UI.baniLuna, 'Tot anul')}</select>` : ''}
       <select id="fParc">${opts([...S.parcele.map(p => [p.id, p.nume]), ['-', 'General (fără parcelă)']], UI.baniParcela, 'Toate parcelele')}</select>
     </div>

@@ -13,8 +13,9 @@ function aniCulturi() {
 }
 async function deschideAnNou() {
   const an = String(+aniCulturi()[0] + 1);
-  if (!confirm(`Deschizi anul agricol ${an}? Apoi poți înființa culturile și trece cheltuielile pentru ${an}.`)) return;
-  await save('ani', { id: an, inchis: false, deschisLa: new Date().toISOString() });
+  if (!confirm(`Deschizi anul agricol ${an}?\n\nÎn Bani, Semințe și Răsaduri vei vedea doar ${an}. Anii anteriori rămân în Statistici și aici, în Culturi → Pe an, de unde îi poți redeschide.`)) return;
+  for (const a of S.ani.filter(a => a.redeschis)) await save('ani', { ...a, redeschis: false });
+  await save('ani', { ...(S.ani.find(a => a.id === an) || { id: an }), inchis: false, deschisLa: new Date().toISOString() });
   await setare('culturiAn', an); toast(`Anul agricol ${an} e deschis`); render();
 }
 const anCulturiAles = () => cfg('culturiAn', azi().slice(0, 4));
@@ -53,6 +54,8 @@ ECRANE.sezon = function () {
   const generale = sum(T.filter(t => t.tip === 'cheltuială' && !t.culturaId && !t.rasadId));
   return `<h2>Culturi</h2>
   <div class="filters"><select id="fAnCult">${opts(ani, an)}</select></div>
+  ${!anInchis(an) && !anVizibil(an) ? `<div class="card" style="border:2px solid var(--verde)"><b>🗄 Anul ${an} e arhivat:</b> nu mai apare în Bani, Semințe și Răsaduri, doar în Statistici și aici.
+    <div class="actions" style="margin-top:8px"><button class="sec" data-cu="redeschide">Redeschide anul ${an}</button></div></div>` : ''}
   ${anInchis(an) ? `<div class="card" style="border:2px solid var(--verde)"><b>🔒 Anul ${an} este închis.</b> Poți vedea tot, dar nu mai poți adăuga sau modifica nimic în ${an}.
     <div class="actions" style="margin-top:8px"><button class="sec" data-cu="redeschide">Redeschide anul ${an}</button></div></div>` : ''}
   <div class="actions"><button class="sec" data-cu="an-nou">📅 Deschide anul agricol ${+ani[0] + 1}</button>${anInchis(an) ? '' : '<button data-cu="nou">+ Înființează cultura</button>'}${S.culturi.some(c => anCultura(c) === String(+an - 1)) ? `<button class="sec" data-cu="copiaza">Copiază culturile din ${+an - 1}</button>` : ''}</div>
@@ -245,14 +248,14 @@ async function inchideAn(an) {
   const cs = S.culturi.filter(c => anCultura(c) === an), T = S.tranzactii.filter(t => anAgr(t) === an);
   const V = sum(T.filter(t => t.tip === 'venit')), C = sum(T.filter(t => t.tip === 'cheltuială'));
   if (!confirm(`Închizi anul ${an}?\n\n${cs.length} culturi · venituri ${lei(V)} · cheltuieli ${lei(C)} · profit ${lei(V - C)}\n\nDupă închidere nu mai poți adăuga, modifica sau șterge nimic din ${an} (bani, lucrări, semințe, răsaduri, culturi). Statisticile rămân. Îl poți redeschide oricând.`)) return;
-  await save('ani', { id: an, inchis: true, inchisLa: new Date().toISOString() });
+  await save('ani', { ...(S.ani.find(a => a.id === an) || { id: an }), inchis: true, redeschis: false, inchisLa: new Date().toISOString() });
   for (const c of cs) if (c.status !== 'încheiată') { faraBlocareAn = true; try { await save('culturi', { ...c, status: 'încheiată' }); } finally { faraBlocareAn = false; } }
   if (aniCulturi().includes(String(+an + 1))) await setare('culturiAn', String(+an + 1));
   toast(`Anul ${an} a fost închis`); render();
 }
 async function redeschideAn(an) {
-  if (!confirm(`Redeschizi anul ${an}? Vei putea din nou adăuga și modifica date în el.`)) return;
-  await save('ani', { id: an, inchis: false });
+  if (!confirm(`Redeschizi anul ${an}? Va apărea din nou în Bani, Semințe și Răsaduri și vei putea adăuga și modifica date în el.`)) return;
+  await save('ani', { ...(S.ani.find(a => a.id === an) || { id: an }), inchis: false, redeschis: true });
   toast(`Anul ${an} e deschis`); render();
 }
 

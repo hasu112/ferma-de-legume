@@ -23,7 +23,7 @@ const terminata = x => x.terminat || (ramase(x) !== null && ramase(x) <= 0);
 ECRANE.seminte = function () {
   const an = anAgricolCurent();
   const toate = [...S.seminte].sort((a, b) => (a.produs || '').localeCompare(b.produs || '') || (a.soi || '').localeCompare(b.soi || ''));
-  const list = toate.filter(x => SEM_UI.arata === 'toate' || (SEM_UI.arata === 'stoc') !== terminata(x));
+  const list = toate.filter(x => SEM_UI.arata === 'stoc' ? !terminata(x) : anVizibil(anAgr(x, 'seminte')) && (SEM_UI.arata === 'toate' || terminata(x)));
   const costAn = S.seminte.filter(x => anAgr(x, 'seminte') === an).reduce((a, x) => a + nr(x.pret), 0);
   return `<h2>Semințe</h2>
   <div class="grid">
@@ -53,7 +53,7 @@ async function editSamanta(x = {}) {
     [{ k: 'producator', label: 'Producător', ph: 'ex. Agrosel' }, { k: 'lot', label: 'Lot / nr. plic', ph: 'de pe plic' }],
     [{ k: 'cantitate', label: 'Cantitate', type: 'number' }, { k: 'unitate', label: 'Unitate', type: 'select', options: UNITATI_SEM }],
     [{ k: 'dataCumparare', label: 'Data cumpărării', type: 'date', req: true }, { k: 'pret', label: 'Preț de achiziție (lei)', type: 'number' }],
-    { k: 'anAgricol', label: 'Pentru anul agricol', type: 'select', options: aniCulturi() },
+    { ...campAnAgricol(x.id ? anAgr(x, 'seminte') : ''), label: 'Pentru anul agricol' },
     [{ k: 'furnizor', label: 'De unde', ph: 'ex. magazin, online' }, { k: 'valabil', label: 'Valabile până la', type: 'date' }],
     { k: 'terminat', label: 'Stare', type: 'select', options: [['', 'În stoc'], ['da', 'Terminate / aruncate']] },
     { k: 'note', label: 'Note', type: 'textarea' },
