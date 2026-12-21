@@ -114,7 +114,7 @@ async function conecteazaArduino(port) {
     if (!port) port = await navigator.serial.requestPort();
     await port.open({ baudRate: nr(cfg('baud', 9600)) || 9600 });
   } catch (e) { if (e.name !== 'NotFoundError') alert('Nu mă pot conecta la Arduino: ' + e.message); return; }
-  R_UI.port = port; toast('Arduino conectat'); if (tab === 'rasaduri') render();
+  R_UI.port = port; toast('Arduino conectat'); if (vedeRasaduri()) render();
   const dec = new TextDecoderStream(); port.readable.pipeTo(dec.writable).catch(() => {});
   const rd = dec.readable.getReader(); R_UI.reader = rd;
   let buf = '';
@@ -127,12 +127,12 @@ async function conecteazaArduino(port) {
         R_UI.live = { ...c, ts: Date.now(), sursa: 'arduino' };
         // salvăm în baza de date cel mult o dată la N minute
         if (Date.now() - R_UI.ultimaSalvare >= nr(cfg('intervalMin', 10)) * 60000) { R_UI.ultimaSalvare = Date.now(); await adaugaCitire(c, 'arduino'); }
-        if (tab === 'rasaduri' && !$('#dlg').open) render();
+        if (vedeRasaduri() && !$('#dlg').open) render();
       }
     }
   } catch { /* cablul a fost scos */ }
   try { await port.close(); } catch { }
-  R_UI.port = null; R_UI.live = null; toast('Arduino deconectat'); if (tab === 'rasaduri') render();
+  R_UI.port = null; R_UI.live = null; toast('Arduino deconectat'); if (vedeRasaduri()) render();
 }
 
 async function importSenzori(file) {
@@ -443,4 +443,4 @@ if ('serial' in navigator) {
 // Pozele vechi se mută din lot în baza locală de poze
 document.addEventListener('ferma-gata', () => migreazaPoze().catch(e => console.warn(e)));
 // Reîmprospătează ecranul la fiecare minut (alerta „nu a mai trimis date”)
-setInterval(() => { if (tab === 'rasaduri' && !$('#dlg').open) render(); }, 60000);
+setInterval(() => { if (vedeRasaduri() && !$('#dlg').open) render(); }, 60000);

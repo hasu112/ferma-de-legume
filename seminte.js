@@ -82,3 +82,18 @@ $('#view').addEventListener('click', e => {
   if (d.semEdit) return editSamanta(saminta(d.semEdit));
   if (d.sem === 'nou') return editSamanta();
 });
+
+// ---------- Tab „Culturi”: Semințe și Răsaduri ca sub-taburi ----------
+const SUBTABURI = [['seminte', '🫘 Semințe'], ['rasaduri', '🌱 Răsaduri']];
+const vedeRasaduri = () => tab === 'plante' && cfg('subCulturi', 'seminte') === 'rasaduri';
+ECRANE.plante = function () {
+  const sub = cfg('subCulturi', 'seminte');
+  const continut = ECRANE[sub]().replace(/^\s*<h2>[^<]*<\/h2>/, '');
+  return `<h2>Culturi</h2>
+  <div class="seg">${SUBTABURI.map(([k, l]) => `<button data-sub="${k}" class="${sub === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+  ${continut}`;
+};
+$('#view').addEventListener('click', async e => {
+  const el = e.target.closest('[data-sub]'); if (!el) return;
+  await setare('subCulturi', el.dataset.sub); render(); scrollTo(0, 0);
+});
