@@ -44,7 +44,7 @@ ECRANE.sezon = function () {
   const generale = sum(T.filter(t => t.tip === 'cheltuială' && !t.culturaId && !t.rasadId));
   return `<h2>Culturi</h2>
   <div class="filters"><select id="fAnCult">${opts(ani, an)}</select></div>
-  <div class="actions"><button data-cu="nou">+ Cultură ${an}</button>${S.culturi.some(c => anCultura(c) === String(+an - 1)) ? `<button class="sec" data-cu="copiaza">Copiază culturile din ${+an - 1}</button>` : ''}</div>
+  <div class="actions"><button data-cu="nou">+ Înființează cultura</button>${S.culturi.some(c => anCultura(c) === String(+an - 1)) ? `<button class="sec" data-cu="copiaza">Copiază culturile din ${+an - 1}</button>` : ''}</div>
   ${cs.length ? `<div class="grid">
     <div class="kpi"><div class="l">Venituri culturi ${an}</div><div class="v pos">${lei(V)}</div></div>
     <div class="kpi"><div class="l">Cheltuieli culturi ${an}</div><div class="v neg">${lei(C)}</div></div>
@@ -56,7 +56,7 @@ ECRANE.sezon = function () {
       <div class="s">${esc(numeParcela(c.parcelaId))}${x.m2 ? ' · ' + num(x.m2, 0) + ' m²' : ''}${c.nrPlante ? ' · ' + num(nr(c.nrPlante), 0) + ' plante' : ''}</div>
       <div class="s">${lei(x.v)} venit · ${lei(x.ch)} cheltuieli${x.kg ? ' · ' + num(x.kg, 0) + ' kg' : ''}</div></div>
       <div class="amt ${x.profit >= 0 ? 'pos' : 'neg'}">${lei(x.profit)}</div></div>`).join('')
-    : `<div class="empty">Nicio cultură în ${an}. Apasă „+ Cultură ${an}” (ex. Roșii Inimă de bou în Solar 1).</div>`}</div>
+    : `<div class="empty">Nicio cultură în ${an}. Apasă „+ Înființează cultura” (ex. Roșii Inimă de bou în Solar 1).</div>`}</div>
   ${cs.length > 1 ? `<div class="card"><h3 style="margin-top:0">Comparație ${an}</h3><div style="overflow-x:auto"><table>
     <tr><th>Cultura</th><th class="n">Profit</th><th class="n">lei/m²</th><th class="n">kg</th><th class="n">kg/m²</th><th class="n">Cost/kg</th></tr>
     ${st.sort((a, b) => b[1].profit - a[1].profit).map(([c, x]) => `<tr><td>${esc(c.nume)} ${esc(c.soi || '')}</td><td class="n ${x.profit >= 0 ? 'pos' : 'neg'}">${lei(x.profit)}</td>
@@ -124,7 +124,11 @@ async function copiazaCulturi(an) {
 
 $('#view').addEventListener('click', e => {
   const el = e.target.closest('[data-cu]'); if (!el) return;
-  if (el.dataset.cu === 'nou') editCultura({ an: anCulturiAles() });
+  if (el.dataset.cu === 'nou') editCultura({ an: anCulturiAles() }).then(async () => {
+    // după înființare, arată anul culturii noi
+    const ultima = [...S.culturi].sort((a, b) => (b.modificat || '').localeCompare(a.modificat || ''))[0];
+    if (ultima && anCultura(ultima) !== anCulturiAles()) { await setare('culturiAn', anCultura(ultima)); render(); }
+  });
   if (el.dataset.cu === 'copiaza') copiazaCulturi(anCulturiAles());
 });
 $('#view').addEventListener('change', async e => { if (e.target.id === 'fAnCult') { await setare('culturiAn', e.target.value); render(); } });

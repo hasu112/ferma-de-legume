@@ -240,9 +240,10 @@ async function editParcela(p = {}) {
 
 async function editCultura(c = {}) {
   if (!S.parcele.length) { toast('Adaugă întâi o parcelă'); return editParcela(); }
-  const r = await formular(c.id ? 'Modifică cultura' : 'Adaugă cultură', [
+  const r = await formular(c.id ? 'Modifică cultura' : 'Înființează cultura', [
+    { k: 'an', label: 'Anul', type: 'select', options: aniCulturi() },
     [{ k: 'nume', label: 'Legumă', req: true, ph: 'ex. Roșii', list: PRODUSE }, { k: 'soi', label: 'Soi', ph: 'ex. Inimă de bou' }],
-    [{ k: 'an', label: 'Anul (sezonul)', type: 'select', options: aniCulturi() }, { k: 'parcelaId', label: 'Parcela', type: 'select', html: opts(S.parcele.map(p => [p.id, p.nume]), c.parcelaId) }],
+    { k: 'parcelaId', label: 'Parcela', type: 'select', html: opts(S.parcele.map(p => [p.id, p.nume]), c.parcelaId) },
     [{ k: 'suprafata', label: 'Suprafață (m²)', type: 'number', ph: 'gol = toată parcela' }, { k: 'nrPlante', label: 'Nr. plante', type: 'number' }],
     [{ k: 'dataPlantare', label: 'Data plantării', type: 'date' }, { k: 'dataRecolta', label: 'Recoltare estimată', type: 'date' }],
     { k: 'status', label: 'Stare', type: 'select', options: ['activă', 'încheiată'] },
