@@ -1,5 +1,5 @@
 // Service worker: aplicația funcționează și fără internet.
-const CACHE = 'ferma-v25';
+const CACHE = 'ferma-v26';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'rasaduri.js', 'seminte.js', 'culturi.js', 'sync.js', 'config.js', 'vendor/supabase.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png', 'icons/icon.svg'];
 

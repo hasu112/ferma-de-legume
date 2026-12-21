@@ -179,11 +179,11 @@ function cardFerma() {
   if (!SY.ferma) return `<h3>Ferma</h3><p style="font-size:14px">Nu faci parte din nicio fermă. Cere adminului fermei să te adauge cu emailul <b>${esc(SY.user.email)}</b>, apoi apasă „Sincronizează acum”.</p>
     <div class="actions"><button class="sec" data-sy="ferma-noua">Creez o fermă nouă (eu sunt admin)</button></div>`;
   return `<h3>Ferma${SY.ferme.length > 1 ? '' : ': ' + esc(SY.numeFerma)}</h3>
-    ${SY.ferme.length > 1 ? `<select id="syFerma">${SY.ferme.map(f => `<option value="${f.ferma_id}" ${f.ferma_id === SY.ferma ? 'selected' : ''}>${esc(f.nume)} (${f.rol === 'admin' ? 'admin' : 'lucrător'})</option>`).join('')}</select>` : ''}
-    <p style="font-size:14px">Rolul tău: <b>${SY.rol === 'admin' ? 'admin' : 'lucrător'}</b>${SY.rol === 'admin' ? '' : '. Poți adăuga și modifica date, dar doar adminul deschide și închide anii agricoli.'}</p>
+    ${SY.ferme.length > 1 ? `<select id="syFerma">${SY.ferme.map(f => `<option value="${f.ferma_id}" ${f.ferma_id === SY.ferma ? 'selected' : ''}>${esc(f.nume)} (${f.rol === 'admin' ? 'admin' : 'membru'})</option>`).join('')}</select>` : ''}
+    <p style="font-size:14px">Rolul tău: <b>${SY.rol === 'admin' ? 'admin' : 'membru'}</b>${SY.rol === 'admin' ? '' : '. Poți adăuga și modifica date, dar doar adminul deschide și închide anii agricoli.'}</p>
     ${SY.rol === 'admin' ? `<div id="syOameni"><div class="empty">Se încarcă…</div></div>
       <div class="two" style="margin-top:8px"><div class="fld"><label for="syInvEmail">Email om nou</label><input id="syInvEmail" type="email" autocapitalize="off" placeholder="ex. vasile@gmail.com"></div>
-        <div class="fld"><label for="syInvRol">Rol</label><select id="syInvRol"><option value="lucrator">Lucrător</option><option value="admin">Admin</option></select></div></div>
+        <div class="fld"><label for="syInvRol">Rol</label><select id="syInvRol"><option value="lucrator">Membru</option><option value="admin">Admin</option></select></div></div>
       <div class="actions"><button class="sec" data-sy="invita">+ Adaugă la fermă</button></div>` : ''}`;
 }
 async function listaOameni() {
@@ -192,9 +192,9 @@ async function listaOameni() {
     SY.sb.from('membri').select('user_id,email,rol').eq('ferma_id', SY.ferma).order('creat'),
     SY.sb.from('invitatii').select('email,rol').eq('ferma_id', SY.ferma).order('creat')]);
   if (error) { el.innerHTML = `<div class="empty">${esc(error.message)}</div>`; return; }
-  const rol = r => r === 'admin' ? 'admin' : 'lucrător';
+  const rol = r => r === 'admin' ? 'admin' : 'membru';
   el.innerHTML = m.map(x => `<div class="row"><div class="main"><div class="t">${esc(x.email || '')}${x.user_id === SY.user.id ? ' (tu)' : ''}</div><div class="s">${rol(x.rol)}</div></div>
-      ${x.user_id === SY.user.id ? '' : `<button class="mini sec" data-sy-rol="${x.user_id}" data-rol="${x.rol === 'admin' ? 'lucrator' : 'admin'}">Fă-l ${x.rol === 'admin' ? 'lucrător' : 'admin'}</button>
+      ${x.user_id === SY.user.id ? '' : `<button class="mini sec" data-sy-rol="${x.user_id}" data-rol="${x.rol === 'admin' ? 'lucrator' : 'admin'}">Fă-l ${x.rol === 'admin' ? 'membru' : 'admin'}</button>
       <button class="mini danger" data-sy-scoate="${x.user_id}">Scoate</button>`}</div>`).join('')
     + (inv || []).map(x => `<div class="row"><div class="main"><div class="t">${esc(x.email)}</div><div class="s">${rol(x.rol)} · așteaptă să-și facă cont</div></div>
       <button class="mini danger" data-sy-scoate-email="${esc(x.email)}">Anulează</button></div>`).join('');
